@@ -1,6 +1,12 @@
 name: Publish Foundry module
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag
+        required: true
+        type: string
   push:
     tags:
       - "v*"
@@ -15,13 +21,16 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - name: Build Foundry manifest and ZIP
-        run: python3 .github/package-foundry.py "$RUNNER_TEMP/foundry-release"
+        run: GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/package-foundry.py "$RUNNER_TEMP/foundry-release"
 
       - name: Publish release and attachments
         env:
@@ -29,5 +38,10 @@ jobs:
         shell: bash
         run: |
           asset_dir="$RUNNER_TEMP/foundry-release"
-          gh release create "$GITHUB_REF_NAME" "$asset_dir/module.json" "$asset_dir/"*.zip \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest
+          if gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx true; then
+            gh release upload "$RELEASE_TAG" "$asset_dir/module.json" "$asset_dir/"*.zip --clobber
+            gh release edit "$RELEASE_TAG" --draft=false --latest
+          else
+            gh release create "$RELEASE_TAG" "$asset_dir/module.json" "$asset_dir/"*.zip \
+              --verify-tag --generate-notes --latest
+          fi
