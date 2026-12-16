@@ -1,3 +1,4 @@
+import {healEffect, isAreaHeal} from "./heal.js";
 import { tr } from "./i18n.js";
 // PF2e 7 / 8. Keep the system's typed DamageRoll all the way to applyDamage.
 // A numeric total would bypass immunities, weaknesses and resistances.
@@ -19,7 +20,7 @@ function castSpell(spell, message, source) {
   if (!item || !Number.isInteger(rank) || rank < 1 || rank > 10 || item.rank !== rank) {
     throw new Error(tr("Le rang du sort n’a pas pu être confirmé.", "The spell rank could not be verified."));
   }
-  if (item.isAttack || !item.damageKinds?.has("damage") || item.damageKinds.has("healing")) {
+  if (item.isAttack || !item.damageKinds?.has("damage") || (item.damageKinds.has("healing") && !isAreaHeal(item))) {
     throw new Error(tr("Attaque, soin ou effet mixte. Résolvez ce sort depuis sa carte PF2e.", "Use the PF2e spell card to resolve attacks, healing, or mixed effects."));
   }
   if (Object.values(item.system.damage).some(d => ["splash", "persistent"].includes(d.category) || d.type === "bleed")) {
@@ -28,9 +29,9 @@ function castSpell(spell, message, source) {
   return item;
 }
 
-function validateRoll(roll) {
+function validateRoll(roll, heal = false) {
   if (!Number.isFinite(roll?.total) || roll.total < 0 || typeof roll.alter !== "function" ||
-      !roll.instances?.length || !roll.kinds?.has("damage") || roll.kinds.has("healing") ||
+      !roll.instances?.length || !roll.kinds?.has("damage") || (!heal && roll.kinds.has("healing")) ||
       roll.instances.some(i => i.persistent || i.componentTotal("splash") > 0)) {
     throw new Error(tr("Jet de dégâts incompatible. Vérifiez la carte PF2e avant toute application.", "Unsupported damage roll. Check the PF2e card before applying damage."));
   }
@@ -43,7 +44,7 @@ function readRoll(message) {
     throw new Error(tr("Le jet de zone du MJ est absent ou ambigu.", "The GM’s area damage roll is missing or ambiguous."));
   }
   const roll = message.rolls[0];
-  validateRoll(roll);
+  validateRoll(roll, isAreaHeal(message.item) && message.flags[ID].heal === true);
   return roll;
 }
 
@@ -55,7 +56,8 @@ async function createDamageMessage({ spell, message, source }) {
     throw new Error(tr("PF2e ne fournit pas de dégâts sur sauvegarde pour ce sort.", "PF2e did not provide a saving throw damage roll for this spell."));
   }
   const roll = await template.damage.roll.evaluate({ allowInteractive: false });
-  validateRoll(roll);
+  const heal = isAreaHeal(item);
+  validateRoll(roll, heal);
 
   const Chat = CONFIG.ChatMessage.documentClass;
   const options = [...context.options];
@@ -64,7 +66,7 @@ async function createDamageMessage({ spell, message, source }) {
     speaker: Chat.getSpeaker({ scene: source.parent, actor: source.actor, token: source }),
     flavor: `<strong>${esc(item.name)}</strong>`,
     flags: {
-      [ID]: { damageFor: message.id },
+      [ID]: { damageFor: message.id, heal },
       pf2e: {
         origin: item.getOriginData(),
         suppressDamageButtons: true,
@@ -112,7 +114,7 @@ export async function rollDamage(args) {
   return pending.get(id);
 }
 
-export async function applyDamage({ damageMessage, target, multiplier }) {
+export async function applyDamage({ damageMessage, target, multiplier, effect }) {
   requireGM();
   if (![0, 0.5, 1, 2].includes(multiplier)) throw new Error(tr("Multiplicateur de dégâts invalide.", "Invalid damage multiplier."));
   if (multiplier === 0) return;
@@ -122,6 +124,14 @@ export async function applyDamage({ damageMessage, target, multiplier }) {
   const item = damageMessage.item;
   if (!actor?.hitPoints || !origin || item?.type !== "spell") {
     throw new Error(tr("Cible, lanceur ou sort indisponible. Vérifiez la scène.", "The target, caster, or spell is unavailable. Check the scene."));
+  }
+  const heal = damageMessage.flags[ID].heal === true;
+  if (heal && (!isAreaHeal(item) || !effect || healEffect(actor) !== effect)) {
+    throw new Error(tr("La cible a changé. Vérifiez son état dans PF2e.", "The target changed. Check its current state in PF2e."));
+  }
+  if (heal && effect === "healing") {
+    // PF2e's native healing button passes a negative total to applyDamage.
+    return actor.applyDamage({ damage: -roll.total, token: target, item, skipIWR: true, shieldBlockRequest: false });
   }
   const context = damageMessage.flags.pf2e.context;
   const options = new Set();

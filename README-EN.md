@@ -1,4 +1,4 @@
-# Zone MJ 1.1.0 · PF2e area spells
+# Zone MJ 1.2.0 · PF2e area spells
 
 ## Installation and GM settings
 
@@ -16,3 +16,7 @@
 - Reopen the tracker from GM chat. Retain all related messages until resolution is complete. For a failed handoff, return to the same scene and use **Resolve**. **Close** ends requests without removing the area. Use PF2e for attack spells, mixed healing/damage, splash, persistent damage, ongoing effects and exceptions.
 - To avoid duplicate rolls, review Workbench’s spell auto-damage and Toolbelt save integration. If two targeting prompts appear, review Toolbelt’s Template Helper. No external settings are changed.
 - On v14 the system handles region membership. V13 templates ignore elevation and approximate gridless coverage. Verify geometry in your own world. Tests used two simulated clients, not a live Foundry campaign.
+
+## Three-action Heal
+
+Select the three-action variant on the PF2e card and place the 30-foot emanation around the caster. A single roll at the cast rank covers healing for eligible living creatures and vitality damage to undead. Only undead attempt a basic Fortitude save. Living creatures with negative healing and constructs without the undead trait are skipped. The GM reviews targets and confirms the effects.

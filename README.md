@@ -1,4 +1,4 @@
-# Zone MJ 1.1.0 · Sorts de zone PF2e
+# Zone MJ 1.2.0 · Sorts de zone PF2e
 
 [English guide](README-EN.md)
 
@@ -49,3 +49,7 @@ Zone MJ organise le premier impact d’un sort de zone. Il fonctionne séparéme
 Tests simulés sous Chromium avec deux clients et les fichiers JavaScript du module, plus essais unitaires de géométrie et de dégâts. Les API ont été étudiées à partir des sources PF2e. L’installation, les permissions, les effets réels et les interactions avec tes autres modules restent à valider en monde Foundry. Le protocole à deux comptes figure dans **COMPATIBILITE.md**.
 
 Code original distribué sous licence MIT. Les contenus Foundry et Pathfinder ne sont pas inclus.
+
+## Heal à trois actions
+
+Choisis la variante à trois actions sur la carte PF2e et place l’émanation de 30 pieds autour du lanceur. Un seul jet au rang du sort sert aux soins des vivants et aux dégâts de vitalité des morts-vivants. Seuls les morts-vivants font une sauvegarde basique de Vigueur. Les cibles vivantes avec soins négatifs et les créatures artificielles sans trait mort-vivant sont ignorées. Le MJ vérifie les cibles et confirme l’application.

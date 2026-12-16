@@ -1,3 +1,4 @@
+import {isAreaHeal} from "./heal.js";
 import {tr} from "./i18n.js";
 export const ID="zone-mj";
 export const labels={
@@ -41,13 +42,17 @@ export function saveData(spell){
  const dc=s?.withRollOptions?.({item:spell})?.dc?.value??s?.dc?.value;
  const damage=spell.damageKinds;
  const kinds=new Set(damage??Object.values(spell.system.damage??{}).flatMap(d=>Array.from(d.kinds??["damage"])));
- const mixed=kinds.has("damage")&&kinds.has("healing");
+ const heal=isAreaHeal(spell);
+ const mixed=!heal&&kinds.has("damage")&&kinds.has("healing");
  const basic=defense?.basic===true;
- return {stat:Object.hasOwn(labels,stat)?stat:null,dc:Number.isFinite(dc)?dc:null,basic,
-   deals:kinds.has("damage"),mixed};
+ return {heal,stat:heal?"fortitude":Object.hasOwn(labels,stat)?stat:null,dc:Number.isFinite(dc)?dc:null,basic:heal||basic,
+   deals:heal||kinds.has("damage"),mixed};
 }
+export const needsSave=(b,r)=>!!b.stat&&(!b.heal||r.effect==="damage");
 export function automatic(b,r){
  if(!b.deals||b.mixed)return null;
+ if(b.heal&&r.effect==="healing")return 1;
+ if(b.heal&&r.effect!=="damage")return null;
  if(r.override!=null)return r.override;
  if(!b.stat)return b.hasDefense?null:1;
  return b.basic&&r.degree!=null?multipliers[r.degree]:null;

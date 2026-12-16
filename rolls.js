@@ -1,4 +1,4 @@
-import {ID,flag,doc,msg,run,warn,setting,labels,isGMCard,same,card,idsGM} from "./util.js";
+import {ID,needsSave,flag,doc,msg,run,warn,setting,labels,isGMCard,same,card,idsGM} from "./util.js";
 import {tr} from "./i18n.js";
 const attempts=new Set();
 const prompts=new Map();
@@ -66,7 +66,7 @@ export async function rollSave(b,t){
 }
 export async function invite(b,r){
  const t=same(r);
- if(!t||!r.owner||!b.stat||!Number.isFinite(b.dc)||r.excluded||r.degree!=null||r.status!=="open")return;
+ if(!t||!r.owner||!needsSave(b,r)||!Number.isFinite(b.dc)||r.excluded||r.degree!=null||r.status!=="open")return;
  if(r.invite&&msg(r.invite)&&!flag(msg(r.invite),"invite")?.done)return;
  const data={scene:b.scene,user:r.owner,actor:r.actor,boardId:b.boardId,target:r.id,cast:b.cast,stat:b.stat,dc:b.dc,done:false};
  const Chat=globalThis.CONFIG?.ChatMessage?.documentClass??ChatMessage;
@@ -91,7 +91,7 @@ export function readResult(m,b){
  if(!match||match[1]!==b.boardId||b.closed)return;
  const r=b.rows.find(x=>x.id===match[2]),c=m.flags.pf2e.context;
  const t=r&&same(r);
- if(!t||r.manual||!m.rolls?.length||!Number.isFinite(m.rolls[0]?.total)||r.excluded||r.status!=="open"||!m.author||r.result===m.id)return;
+ if(!t||!needsSave(b,r)||r.manual||!m.rolls?.length||!Number.isFinite(m.rolls[0]?.total)||r.excluded||r.status!=="open"||!m.author||r.result===m.id)return;
  if(!m.author.isGM&&(t.actor.type!=="character"||m.author.id!==r.owner||!t.actor.testUserPermission(m.author,"OWNER")))return;
  if(c.token!==t.id||c.actor!==t.actor.id||c.dc?.value!==b.dc||c.type!=="saving-throw")return;
  if(!b.stat||!(m.flags.pf2e.modifierName===b.stat||c.options.includes("check:statistic:"+b.stat)))return;

@@ -1,3 +1,4 @@
+import {isAreaHeal} from "./heal.js";
 import { tr } from "./i18n.js";
 const MODULE = "zone-mj";
 const CAST_OPTION = "origin:action:slug:cast-a-spell";
@@ -36,7 +37,7 @@ export function readCast(message) {
   if (spell?.type !== "spell" || !area?.type || !(Number(area.value) > 0)) return null;
   if (spell.system.traits?.value?.includes("aura")) return null;
   const kinds = spell.damageKinds;
-  if (kinds?.has("healing") && !kinds.has("damage")) return null;
+  if (kinds?.has("healing") && !kinds.has("damage") && !isAreaHeal(spell)) return null;
   const actor = spell.actor;
   if (!actor?.isOwner || !actor.uuid) return null;
   if (message.flags.pf2e.origin?.actor && message.flags.pf2e.origin.actor !== actor.uuid) return null;

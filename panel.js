@@ -1,4 +1,4 @@
-import {esc, msg, boardData, same, labels, outcomes, flag, isGMCard, estimate, automatic} from "./util.js";
+import {needsSave, esc, msg, boardData, same, labels, outcomes, flag, isGMCard, estimate, automatic} from "./util.js";
 import {tr} from "./i18n.js";
 
 let current=null;
@@ -12,7 +12,8 @@ function renderRow(b,r,dmg) {
  const points=estimate(dmg,mult);
  const locked=b.closed||!token||r.status!=="open";
  const disabled=locked||r.excluded;
- const canRoll=b.stat&&Number.isFinite(b.dc)&&r.degree==null&&!disabled;
+ const save=needsSave(b,r);
+ const canRoll=save&&Number.isFinite(b.dc)&&r.degree==null&&!disabled;
  const who=!token?tr("Pion absent","Missing token"):token.actor.type==="npc"?tr("PNJ","NPC"):r.owner?tr("PJ · ","PC · ")+(game.users.get(r.owner)?.name??tr("joueur","player")):tr("PJ · MJ","PC · GM");
  const roll=r.total!=null?tr("Jet ","Roll ")+r.total:r.manual&&r.degree!=null?tr("Décision du MJ","GM ruling"):r.invite&&r.degree==null?tr("Invitation envoyée","Request sent"):"";
  const state=r.status==="applied"?tr("Validé","Applied"):r.status==="verify"||r.status==="applying"?tr("PV à vérifier","Check HP"):r.excluded?tr("Exclu","Excluded"):"";
@@ -24,10 +25,10 @@ function renderRow(b,r,dmg) {
   <label><input type="checkbox" aria-label="${tr("Inclure la cible","Include target")}" data-act="include" ${r.excluded?"":"checked"} ${locked?"disabled":""}>
    <span><strong title="${esc(token?.name)}">${esc(token?.name??r.id)}</strong><small>${esc(who)}${token?.hidden?tr(" · caché"," · hidden"):""}</small></span>
   </label>
-  <div>${b.stat?`<select data-act="degree" aria-label="${tr("Degré de réussite","Degree of success")}" ${disabled?"disabled":""}>${selector}</select>
+  <div>${save?`<select data-act="degree" aria-label="${tr("Degré de réussite","Degree of success")}" ${disabled?"disabled":""}>${selector}</select>
   ${canRoll?button("roll",r.owner?tr("Lancer à sa place","Roll for player"):tr("Lancer","Roll"),false,"zm-link"):`<small>${esc(roll||" ")}</small>`}`:`<small>${tr("Sans sauvegarde","No save")}</small>`}</div>
-  <div>${b.deals&&!b.mixed?`<select data-act="mult" aria-label="${tr("Part des dégâts","Damage multiplier")}" ${disabled?"disabled":""}>${choices}</select>`:"—"}</div>
-  <div>${state?`<strong>${state}</strong>`:points==null?"—":button("apply",points+tr(" dég."," dmg"),disabled,"zm-one")}</div>
+  <div>${b.deals&&!b.mixed&&r.effect!=="healing"?`<select data-act="mult" aria-label="${tr("Part des dégâts","Damage multiplier")}" ${disabled?"disabled":""}>${choices}</select>`:"—"}</div>
+  <div>${state?`<strong>${state}</strong>`:points==null?"—":button("apply",points+(r.effect==="healing"?tr(" PV soignés"," HP healed"):tr(" dég."," dmg")),disabled,"zm-one")}</div>
   ${r.error?`<small class="zm-warning">${esc(r.error)} ${tr("Vérifie les PV avant toute intervention manuelle.","Check HP before making manual changes.")}</small>`:""}
  </div>`;
 }
@@ -38,23 +39,23 @@ function draw(m){
  const dmg=isGMCard(damage)&&flag(damage,"damageFor")===b.cast?damage:null;
  const rows=b.rows.filter(r=>!r.excluded);
  const count=rows.filter(r=>r.degree!=null).length;
- const remaining=rows.filter(r=>available(r)&&r.degree==null);
+ const remaining=rows.filter(r=>available(r)&&needsSave(b,r)&&r.degree==null);
  const npcs=remaining.filter(r=>same(r).actor.type==="npc").length;
  const toApply=rows.filter(r=>available(r)&&automatic(b,r)!=null).length;
  const allowDC=b.stat&&!b.closed&&b.rows.every(r=>r.degree==null&&r.status==="open");
  const content=el.querySelector(".zm-body");
  const scroll=content?.scrollTop??0;
- const hint=b.mixed?tr("Sort mêlant soins et dégâts. Résous les effets sur la carte PF2e.","This spell heals and deals damage. Resolve its effects on the PF2e spell card."):!b.deals?tr("Ce sort ne comporte pas de dégâts. Résous ses effets selon le texte du sort.","This spell deals no damage. Follow its description to resolve its effects."):b.stat&&!b.basic||(!b.stat&&b.hasDefense)?tr("Choisis la part de dégâts de chaque cible selon le texte du sort.","Choose a damage multiplier for each target according to the spell description."):tr("Estimation avant immunités, faiblesses et résistances. Corrige les exceptions avant de valider.","Estimates exclude immunities, weaknesses and resistances. Adjust exceptions before confirming.");
+ const hint=b.heal?tr("Les vivants admissibles reçoivent les soins sans jet. Les morts-vivants font un jet de Vigueur basique.","Eligible living targets are healed without a save. Undead attempt a basic Fortitude save."):b.mixed?tr("Sort mêlant soins et dégâts. Résous les effets sur la carte PF2e.","This spell heals and deals damage. Resolve its effects on the PF2e spell card."):!b.deals?tr("Ce sort ne comporte pas de dégâts. Résous ses effets selon le texte du sort.","This spell deals no damage. Follow its description to resolve its effects."):b.stat&&!b.basic||(!b.stat&&b.hasDefense)?tr("Choisis la part de dégâts de chaque cible selon le texte du sort.","Choose a damage multiplier for each target according to the spell description."):tr("Estimation avant immunités, faiblesses et résistances. Corrige les exceptions avant de valider.","Estimates exclude immunities, weaknesses and resistances. Adjust exceptions before confirming.");
  el.innerHTML=`<header><div><small>ZONE MJ   /   ${tr("RANG","RANK")} ${esc(b.rank)}${b.closed?tr("   /   CLÔTURÉ","   /   CLOSED"):""}</small>
  <h2>${esc(b.name)}</h2></div><button type="button" data-act="hide" aria-label="${tr("Masquer le suivi","Hide tracker")}" title="${tr("Retrouve le suivi dans le chat","Reopen this tracker from chat")}">×</button></header>
  <section class="zm-summary"><div><small>${b.basic?tr("Sauvegarde basique","Basic save"):tr("Sauvegarde","Save")}</small><b>${labels[b.stat]??tr("Aucune","None")} ${b.stat?`· ${tr("DD","DC")} ${allowDC?`<input type="number" aria-label="${tr("DD","DC")}" min="1" max="99" data-act="dc" value="${esc(b.dc??"")}">`:esc(b.dc??"?")}`:""}</b></div>
- <div><small>${b.stat?tr("Résultats","Results"):tr("Cibles","Targets")}</small><b>${b.stat?count+" / ":""}${rows.length}</b></div>
- <div><small>${tr("Dégâts communs","Shared damage")}</small><b>${dmg?esc(dmg.rolls[0]?.total):"—"}</b></div></section>
+ <div><small>${b.stat?tr("Résultats","Results"):tr("Cibles","Targets")}</small><b>${b.stat?count+" / ":""}${b.stat?rows.filter(r=>needsSave(b,r)).length:rows.length}</b></div>
+ <div><small>${b.heal?tr("Jet commun","Shared roll"):tr("Dégâts communs","Shared damage")}</small><b>${dmg?esc(dmg.rolls[0]?.total):"—"}</b></div></section>
  ${!b.closed?`<nav>${b.stat?button("npcs",tr("Jets des PNJ (","Roll NPC saves (")+npcs+")",!npcs||!Number.isFinite(b.dc),"zm-major"):""}
  ${button("add",tr("Ajouter la sélection","Add selected tokens"))}
  ${b.stat?button("resend",tr("Relancer les demandes","Resend requests"),!remaining.some(r=>same(r).actor.type==="character")||!Number.isFinite(b.dc)):""}
- ${b.deals&&!b.mixed&&!dmg?button("damage",tr("Lancer les dégâts","Roll damage")):""}</nav>`:""}
- <div class="zm-headings"><span>${tr("Cible","Target")}</span><span>${tr("Sauvegarde","Save")}</span><span>${tr("Part","Multiplier")}</span><span>${tr("Dégâts","Damage")}</span></div>
+ ${b.deals&&!b.mixed&&!dmg?button("damage",b.heal?tr("Lancer le jet commun","Roll shared dice"):tr("Lancer les dégâts","Roll damage")):""}</nav>`:""}
+ <div class="zm-headings"><span>${tr("Cible","Target")}</span><span>${tr("Sauvegarde","Save")}</span><span>${tr("Part","Multiplier")}</span><span>${b.heal?tr("Effet","Effect"):tr("Dégâts","Damage")}</span></div>
  <div class="zm-body">${b.rows.map(r=>renderRow(b,r,dmg)).join("")||`<p>${tr("Aucune créature détectée. Sélectionne les pions à ajouter sur la carte.","No creatures detected. Select tokens on the map to add them.")}</p>`}</div>
  <footer>${b.error?`<p class="zm-warning">${esc(b.error)}</p>`:""}<p>${hint}</p>
  ${b.closed?"":`<div>${button("close",tr("Clôturer","Close"))}${b.deals&&!b.mixed?button("apply",tr("Appliquer aux cibles prêtes (","Apply to ready targets (")+toApply+")",!toApply||!dmg,"zm-major"):""}</div>`}</footer>`;

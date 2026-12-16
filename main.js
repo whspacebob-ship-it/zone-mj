@@ -1,5 +1,6 @@
+import {healEffect} from "./heal.js";
 import {tr} from "./i18n.js";
-import {ID, run, warn, msg, msgs, gm, chief, idsGM, requireGM, flag, setting, card, isGMCard, validBoard, boardData, rowOf, same, saveData, recipient, automatic, estimate, esc} from "./util.js";
+import {ID, needsSave, run, warn, msg, msgs, gm, chief, idsGM, requireGM, flag, setting, card, isGMCard, validBoard, boardData, rowOf, same, saveData, recipient, automatic, estimate, esc} from "./util.js";
 import {installCasting, readCast, findTemplate} from "./cast.js";
 import {targetsFor} from "./geometry.js";
 import {inviteContent, invite, dismiss, alertPlayer, answer, closePrompt, rollSave, marker, readResult} from "./rolls.js";
@@ -60,6 +61,10 @@ function addRows(b,tokens){
  for(const t of tokens) {
   if(!["character","npc"].includes(t.actor?.type)||b.rows.some(r=>r.id===t.id))continue;
   const r=rowOf(t);
+  if(b.heal){
+   r.effect=healEffect(t.actor);
+   if(!r.effect)continue;
+  }
   r.troop=t.flags?.pf2e?.troop?.id??null;
   // Several linked tokens can share one HP pool.
   if(b.rows.some(x=>sharedPool(x,r)&&!x.excluded))r.excluded=true;
@@ -68,7 +73,7 @@ function addRows(b,tokens){
 }
 async function sendPrompts(b,force=false) {
  for(const r of b.rows) {
-  if(!unfinished(r)||r.degree!=null)continue;
+  if(!unfinished(r)||!needsSave(b,r)||r.degree!=null)continue;
   try {
    const owner=recipient(same(r))?.id??null;
    if(force||owner!==r.owner){await dismiss(r);r.invite=null}
@@ -182,12 +187,12 @@ async function confirmDamage(m,target) {
  const b=boardData(m);
  const dmg=damageCard(b),rows=eligible(b,target);
  if(!dmg||!rows.length||b.closed)return;
- const list=rows.map(r=>"<li><b>"+esc(same(r).name)+"</b> · "+estimate(dmg,automatic(b,r))+tr(" dégâts"," damage")+"</li>").join("");
+ const list=rows.map(r=>"<li><b>"+esc(same(r).name)+"</b> · "+estimate(dmg,automatic(b,r))+(r.effect==="healing"?tr(" PV soignés"," HP restored"):tr(" dégâts"," damage"))+"</li>").join("");
  const extra=b.rows.filter(r=>unfinished(r)&&!ready(b,r)).length;
  const body="<p>"+esc(b.name)+tr(" · avant immunités, faiblesses et résistances."," · before immunities, weaknesses and resistances.")+"</p><ul>"+list+"</ul>"+
   (extra?"<p>"+tr("Cibles en attente inchangées · ","Pending targets left unchanged · ")+extra+"</p>":"")+
-  "<p>"+tr("PF2e va traiter les dégâts validés.","PF2e will apply the confirmed damage.")+"</p>";
- if(!await confirmAction(tr("Valider les dégâts","Confirm damage"),body,tr("Appliquer","Apply")))return;
+  "<p>"+(b.heal?tr("PF2e va appliquer les soins et dégâts validés.","PF2e will apply the confirmed healing and damage."):tr("PF2e va traiter les dégâts validés.","PF2e will apply the confirmed damage."))+"</p>";
+ if(!await confirmAction(b.heal?tr("Valider les soins et dégâts","Confirm healing and damage"):tr("Valider les dégâts","Confirm damage"),body,tr("Appliquer","Apply")))return;
  await serial(b.cast,async()=>{
   const state=boardData(m);
   if(state.closed||state.revision!==b.revision||damageCard(state)?.id!==dmg.id||await sync(m,state)){
@@ -207,7 +212,7 @@ async function confirmDamage(m,target) {
     requireGM();
     const token=same(r);
     if(!token||!damageCard(state))throw Error(tr("La cible ou le jet a disparu.","The target or roll is missing."));
-    if(multiplier!==0)await applyDamage({damageMessage:dmg,target:token,multiplier});
+    if(multiplier!==0)await applyDamage({damageMessage:dmg,target:token,multiplier,effect:r.effect});
     r.status="applied";
    }catch(e){
     console.error("Zone MJ | Application interrompue",e);
@@ -238,7 +243,7 @@ async function operate(m,action,target,value){
     await sync(m,state);
     for(const r of state.rows){
      const t=unfinished(r);
-     if(!t||r.degree!=null||(action==="npcs"?t.actor.type!=="npc":r!==row))continue;
+     if(!t||!needsSave(state,r)||r.degree!=null||(action==="npcs"?t.actor.type!=="npc":r!==row))continue;
      try{await rollSave(state,t)}
      catch(e){warn(t.name+" · "+e.message)}
     }
