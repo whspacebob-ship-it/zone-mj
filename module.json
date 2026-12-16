@@ -1,0 +1,30 @@
+{
+  "id": "zone-mj",
+  "title": "Zone MJ • PF2e",
+  "description": "Sorts de zone, sauvegardes et dégâts sous contrôle du MJ. / Area spells, saving throws and GM-controlled damage. FR · EN",
+  "version": "1.1.0",
+  "authors": [
+    {
+      "name": "Zone MJ"
+    }
+  ],
+  "compatibility": {
+    "minimum": "13",
+    "maximum": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "pf2e",
+        "type": "system"
+      }
+    ]
+  },
+  "esmodules": [
+    "main.js"
+  ],
+  "styles": [
+    "zone.css"
+  ],
+  "license": "LICENSE"
+}

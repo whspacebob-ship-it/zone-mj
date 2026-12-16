@@ -1,0 +1,33 @@
+name: Publish Foundry module
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: foundry-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build Foundry manifest and ZIP
+        run: python3 .github/package-foundry.py "$RUNNER_TEMP/foundry-release"
+
+      - name: Publish release and attachments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          asset_dir="$RUNNER_TEMP/foundry-release"
+          gh release create "$GITHUB_REF_NAME" "$asset_dir/module.json" "$asset_dir/"*.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest
