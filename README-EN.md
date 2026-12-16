@@ -1,4 +1,4 @@
-# Zone MJ 1.2.0 · PF2e area spells
+# Zone MJ 1.2.1 · PF2e area spells
 
 ## Installation and GM settings
 
@@ -20,3 +20,5 @@
 ## Three-action Heal
 
 Select the three-action variant on the PF2e card and place the 30-foot emanation around the caster. A single roll at the cast rank covers healing for eligible living creatures and vitality damage to undead. Only undead attempt a basic Fortitude save. Living creatures with negative healing and constructs without the undead trait are skipped. The GM reviews targets and confirms the effects.
+
+Zone MJ clears the targets it added on the caster’s client once all included targets have been resolved or the GM closes the tracker. Partial application keeps targets selected.

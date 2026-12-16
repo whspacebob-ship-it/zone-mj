@@ -1,4 +1,4 @@
-# Zone MJ 1.2.0 · Sorts de zone PF2e
+# Zone MJ 1.2.1 · Sorts de zone PF2e
 
 [English guide](README-EN.md)
 
@@ -53,3 +53,5 @@ Code original distribué sous licence MIT. Les contenus Foundry et Pathfinder ne
 ## Heal à trois actions
 
 Choisis la variante à trois actions sur la carte PF2e et place l’émanation de 30 pieds autour du lanceur. Un seul jet au rang du sort sert aux soins des vivants et aux dégâts de vitalité des morts-vivants. Seuls les morts-vivants font une sauvegarde basique de Vigueur. Les cibles vivantes avec soins négatifs et les créatures artificielles sans trait mort-vivant sont ignorées. Le MJ vérifie les cibles et confirme l’application.
+
+Zone MJ désélectionne les cibles qu’il a ajoutées sur le client du lanceur quand toutes les cibles incluses ont été traitées ou que le MJ clôture le suivi. Une application partielle conserve les cibles.

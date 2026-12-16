@@ -45,6 +45,25 @@ function requestContent(name){
   tr("Placement terminé. Le MJ peut reprendre la résolution.","Area placed. The GM can resume resolution."),
   "resume",tr("Résoudre","Resolve"));
 }
+// Each client owns its own Foundry targets. The GM signals completion on
+// the original card without publishing any of the tracker’s target data.
+let autoTargets = null;
+async function clearAutoTargets(message) {
+ if (!autoTargets || message.id !== autoTargets.cast || message.author?.id !== game.user.id) return;
+ const {scene, ids} = autoTargets;
+ autoTargets = null;
+ if (!canvas.ready || canvas.scene?.id !== scene || !game.user.targets) return;
+ const selected = [...game.user.targets].map(token => token.id);
+ const keep = selected.filter(id => !ids.has(id));
+ if (keep.length !== selected.length) await canvas.tokens.setTargets(keep, {mode:"replace"});
+}
+Hooks.on("targetToken", (user, token, targeted) => {
+ if (user.id === game.user.id && !targeted) autoTargets?.ids.delete(token.id);
+});
+Hooks.on("updateChatMessage", (message, _changes, _options, userId) => {
+ if (game.users.get(userId)?.isGM && flag(message, "targetsFinished")) run(() => clearAutoTargets(message));
+});
+
 async function commit(m,b) {
  requireGM();
  if(!validBoard(m) || b.boardId!==m.id || flag(m,"board").cast!==b.cast)throw Error(tr("Carte de suivi invalide.","Invalid tracker card."));
@@ -52,6 +71,15 @@ async function commit(m,b) {
  // Foundry can retain object references. Keep our mutable working copy separate.
  if(!await m.update({["flags."+ID+".board"]:structuredClone(b),content:boardText(b)}))throw Error(tr("Enregistrement du suivi refusé.","Could not save the tracker."));
  repaint(m);
+ const included = b.rows.filter(row => !row.excluded);
+ const finished = b.closed || (included.length > 0 && included.every(row => row.status === "applied"));
+ if(finished){
+  const cast=msg(b.cast);
+  if(cast&&!flag(cast,"targetsFinished")){
+   try{await cast.setFlag(ID,"targetsFinished",true)}
+   catch(error){console.warn("Zone MJ | Could not release automatic targets",error)}
+  }
+ }
 }
 function show(m) {
  requireGM();
@@ -132,10 +160,14 @@ async function resolve(request,author) {
 }
 async function start({message,template}) {
  if(!gm()){warn(tr("Zone MJ · Aucun MJ actif. Reprends la zone depuis la carte du sort quand le MJ sera connecté.","Zone MJ · No active GM. Resume from the spell card once the GM connects."));return false}
- if(setting("worldTargeting")){
+ if(setting("worldTargeting")&&!flag(message,"targetsFinished")){
   try{
    const hits=await targetsFor(template);
    const ids=hits.filter(t=>!t.hidden&&t.object?.isVisible===true).map(t=>t.id);
+   const selected=new Set([...(game.user.targets??[])].map(token=>token.id));
+   const scene=canvas.scene.id;
+   const previous=autoTargets?.scene===scene?autoTargets.ids:new Set();
+   autoTargets={cast:message.id,scene,ids:new Set(ids.filter(id=>!selected.has(id)||previous.has(id)))};
    await canvas.tokens.setTargets(ids,{mode:"replace"});
   }catch(e){console.warn("Zone MJ | Ciblage visuel",e);warn(tr("Ciblage visuel indisponible. Le MJ recalcule la zone.","Map targeting unavailable. The GM will recalculate the area."))}
  }
@@ -341,4 +373,4 @@ Hooks.on("createChatMessage",m=>{
 });
 Hooks.on("renderChatMessageHTML",bindCard);
 Hooks.on("deleteChatMessage",m=>{closePrompt(m.id);hide(m.id)});
-Hooks.on("canvasTearDown",()=>hide());
+Hooks.on("canvasTearDown",()=>{autoTargets=null;hide()});
