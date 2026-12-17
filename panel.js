@@ -1,3 +1,4 @@
+import {ready,rowState,canBlock,handledOutside} from "./resolution.js";
 import {effectsFor} from "./profiles.js";
 import {needsSave, esc, msg, boardData, same, labels, outcomes, flag, isGMCard, estimate, automatic} from "./util.js";
 import {tr} from "./i18n.js";
@@ -19,7 +20,21 @@ function renderRow(b,r,dmg) {
  const canRoll=save&&Number.isFinite(b.dc)&&r.degree==null&&!disabled;
  const who=!token?tr("Pion absent","Missing token"):token.actor.type==="npc"?tr("PNJ","NPC"):r.owner?tr("PJ · ","PC · ")+(game.users.get(r.owner)?.name??tr("joueur","player")):tr("PJ · MJ","PC · GM");
  const roll=r.total!=null?tr("Jet ","Roll ")+r.total:r.manual&&r.degree!=null?tr("Décision du MJ","GM ruling"):r.invite&&r.degree==null?tr("Invitation envoyée","Request sent"):"";
- const state=r.status==="applied"?tr("Validé","Applied"):r.status==="verify"||r.status==="applying"?tr("PV à vérifier","Check HP"):r.excluded?tr("Exclu","Excluded"):"";
+ const state=rowState(b,r,dmg);
+ const canApply=ready(b,r,dmg);
+ const requiresReview=r.reaction==="pending";
+ const controls=[];
+ if(!disabled&&!handledOutside(b,r)){
+  if(requiresReview){
+   if(canBlock(b,r))controls.push(button("block",tr("Retenir le blocage","Confirm Shield Block"),false,"zm-link"));
+   controls.push(button("reaction-done",tr("Reprendre la résolution","Resume resolution"),false,"zm-link"));
+  }else if(b.deals&&r.effect!=="healing"&&r.reaction!=="shield"){
+   controls.push(button("reaction",tr("Signaler une réaction","Flag a reaction"),false,"zm-link"));
+  }
+  if(b.deals)controls.push(button("external",tr("Déjà traité ailleurs","Already resolved elsewhere"),false,"zm-link"));
+ }
+ if(r.correction&&["applied","correcting"].includes(r.status)&&token)
+  controls.push(button("undo",tr("Corriger cette cible","Correct this target"),false,"zm-link"));
  const statusClass=r.status==="applied"?"zm-done":r.status!=="open"?"zm-check":"";
  const selector=options([["",tr("En attente","Pending")],...outcomes().map((x,i)=>[i,x])],r.degree);
  const auto=automatic(b,{...r,override:null});
@@ -31,7 +46,10 @@ function renderRow(b,r,dmg) {
   <div>${save?`<select data-act="degree" aria-label="${tr("Degré de réussite","Degree of success")}" ${disabled?"disabled":""}>${selector}</select>
   ${canRoll?button("roll",r.owner?tr("Lancer à sa place","Roll for player"):tr("Lancer","Roll"),false,"zm-link"):`<small>${esc(roll||" ")}</small>`}`:`<small>${tr("Sans sauvegarde","No save")}</small>`}</div>
   <div>${b.deals&&!b.mixed&&r.effect!=="healing"?`<select data-act="mult" aria-label="${tr("Part des dégâts","Damage multiplier")}" ${disabled?"disabled":""}>${choices}</select>`:"—"}</div>
-  <div>${state?`<strong>${state}</strong>`:points!=null?button("apply",points+(r.effect==="healing"?tr(" PV soignés"," HP healed"):tr(" dég."," dmg")),disabled,"zm-one"):!b.deals&&hasEffect?button("apply",tr("Effet","Effect"),disabled,"zm-one"):"—"}</div>
+  <div class="zm-resolution-state"><strong>${esc(state)}</strong>
+   ${canApply&&!b.closed?(points!=null?button("apply",points+(r.effect==="healing"?tr(" PV soignés"," HP healed"):tr(" dég."," dmg")),false,"zm-one"):
+    hasEffect?button("apply",tr("Effet","Effect"),false,"zm-one"):""):""}
+   ${controls.join("")}</div>
   ${r.error?`<small class="zm-warning">${esc(r.error)} ${tr("Vérifie les PV avant toute intervention manuelle.","Check HP before making manual changes.")}</small>`:""}
  </div>`;
 }
@@ -44,7 +62,7 @@ function draw(m){
  const count=rows.filter(r=>r.degree!=null).length;
  const remaining=rows.filter(r=>available(r)&&needsSave(b,r)&&r.degree==null);
  const npcs=remaining.filter(r=>same(r).actor.type==="npc").length;
- const toApply=rows.filter(r=>available(r)&&(b.deals?automatic(b,r)!=null:(effectsFor(b,r)?.condition||effectsFor(b,r)?.uuid))).length;
+ const toApply=rows.filter(r=>ready(b,r,dmg)).length;
  const allowDC=b.stat&&!b.closed&&b.rows.every(r=>r.degree==null&&r.status==="open");
  const content=el.querySelector(".zm-body");
  const scroll=content?.scrollTop??0;

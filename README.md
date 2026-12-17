@@ -1,4 +1,4 @@
-# Zone MJ 1.3.1 · Sorts de zone PF2e
+# Zone MJ 1.4.0 · Sorts de zone PF2e
 
 [English guide](README-EN.md)
 
@@ -76,3 +76,11 @@ Après le jet de dégâts natif PF2e, clique sur **Résoudre l’éclaboussure**
 
 Le code original et la documentation du module sont sous [GNU General Public License version 3 uniquement](LICENSE) (GPL-3.0-only).
 Le [texte MIT historique](NOTICE-MIT) conserve les crédits et les conditions des versions publiées sous MIT. Les contenus Foundry et Pathfinder ne sont pas inclus.
+
+## Suivre les réactions et corriger une cible
+
+Le tableau affiche pour chaque pion les sauvegardes en attente, la réaction annoncée, les dégâts prêts et l’application terminée. **Signaler une réaction** met la ligne en attente. Les autres cibles restent disponibles. Une fois la réaction arbitrée, utilise **Reprendre la résolution**. Si les PV ont déjà été mis à jour sur une autre carte, **Déjà traité ailleurs** verrouille la ligne et évite de les modifier à nouveau.
+
+Pour les bombes, utilise **Résoudre l’éclaboussure** dès le jet de dégâts pour confier la résolution à Zone MJ. Sur la cible principale d’une attaque physique admissible, **QOL MJ 1.9.2** peut signaler le Blocage au bouclier. Le MJ clique sur **Retenir le blocage** et applique les dégâts depuis le suivi. Les contrôles de dégâts natifs et Toolbelt sont masqués sur les cartes gérées par Zone MJ. Les macros externes qui modifient directement les PV peuvent contourner ces contrôles. Zone MJ détecte le suivi d’application de Toolbelt et le blocage direct de QOL MJ sur la carte d’origine lorsqu’ils sont renseignés.
+
+**Corriger cette cible** annule une application de PV liée à un reçu PF2e, puis exclut le pion. Les autres lignes restent intactes. La correction automatique exige que les valeurs concernées soient encore celles du reçu. Les changements de conditions, dégâts persistants, effets de mise à terre ou reçus absents nécessitent une vérification sur la fiche. La correction ne rend pas une réaction dépensée.

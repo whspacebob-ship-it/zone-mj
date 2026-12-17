@@ -1,3 +1,4 @@
+import {receiptPrefix} from "./resolution.js";
 import {typedDamage} from "./profiles.js";
 import {healEffect, isAreaHeal, harmEffect, isAreaHarm} from "./heal.js";
 import { tr } from "./i18n.js";
@@ -145,7 +146,7 @@ async function bombSplash(original,profile){
   return roll;
 }
 
-async function applyCustomDamage(damageMessage,target,multiplier,board){
+async function applyCustomDamage(damageMessage,target,multiplier,board,operation,shieldBlock){
   const profile=board.custom;
   if(!damageMessage.author?.isGM||damageMessage.flags?.[ID]?.damageFor!==board.cast||!target.actor?.hitPoints)
    throw Error(tr("Jet de zone ou cible introuvable.","Area roll or target not found."));
@@ -161,16 +162,17 @@ async function applyCustomDamage(damageMessage,target,multiplier,board){
   const originOptions=options.filter(o=>o.startsWith("self:")).map(o=>"origin:"+o.slice(5));
   const actor=target.actor.getContextualClone(originOptions);
   const rollOptions=new Set([...options.filter(o=>! /^(?:self|target)(?::|$)/.test(o)),...originOptions,...actor.getSelfRollOptions()]);
+  if(operation)rollOptions.add(receiptPrefix+operation);
   if(origin&&actor.alliance)rollOptions.add("origin:"+(actor.alliance===origin.alliance?"ally":"enemy"));
   const damage=multiplier===1?roll:roll.alter(multiplier,0);
-  return actor.applyDamage({damage,token:target,item,rollOptions,skipIWR:false,shieldBlockRequest:false,outcome:context?.outcome??null});
+  return actor.applyDamage({damage,token:target,item,rollOptions,skipIWR:false,shieldBlockRequest:!!shieldBlock,outcome:context?.outcome??null});
 }
 
-export async function applyDamage({ damageMessage, target, multiplier, effect, board }) {
+export async function applyDamage({ damageMessage, target, multiplier, effect, board, operation, shieldBlock }) {
   requireGM();
   if (![0, 0.5, 1, 2].includes(multiplier)) throw new Error(tr("Multiplicateur de dégâts invalide.", "Invalid damage multiplier."));
   if (multiplier === 0) return;
-  if(board?.custom)return applyCustomDamage(damageMessage,target,multiplier,board);
+  if(board?.custom)return applyCustomDamage(damageMessage,target,multiplier,board,operation,shieldBlock);
   const roll = readRoll(damageMessage);
   const actor = target?.actor;
   const origin = damageMessage.speakerActor ?? damageMessage.actor;
@@ -184,10 +186,10 @@ export async function applyDamage({ damageMessage, target, multiplier, effect, b
   }
   if (heal && effect === "healing") {
     // PF2e's native healing button passes a negative total to applyDamage.
-    return actor.applyDamage({ damage: -roll.total, token: target, item, skipIWR: true, shieldBlockRequest: false });
+    return actor.applyDamage({ damage: -roll.total, token: target, item, rollOptions:new Set(operation?[receiptPrefix+operation]:[]), skipIWR: true, shieldBlockRequest: false });
   }
   const context = damageMessage.flags.pf2e.context;
-  const options = new Set();
+  const options = new Set(operation?[receiptPrefix+operation]:[]);
   const originOptions = [];
   for (const option of context.options) {
     if (option.startsWith("self:")) originOptions.push("origin:" + option.slice(5));

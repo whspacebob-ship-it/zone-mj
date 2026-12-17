@@ -1,4 +1,4 @@
-# Zone MJ 1.3.1 · PF2e area spells
+# Zone MJ 1.4.0 · PF2e area spells
 
 ## Installation and GM settings
 
@@ -45,3 +45,11 @@ Choose **Resolve splash** on the native PF2e damage message. Check the primary t
 
 The project's original code and documentation are licensed under the [GNU General Public License, version 3 only](LICENSE) (GPL-3.0-only).
 The [historical MIT notice](NOTICE-MIT) preserves the attribution and terms of prior MIT releases. Foundry and Pathfinder content is not included.
+
+## Track reactions and correct an individual target
+
+The tracker shows pending saves, declared reactions, ready damage and completed applications per target. **Flag a reaction** pauses that row while other targets can still be resolved. Use **Resume resolution** after adjudication. **Already resolved elsewhere** locks a row without changing HP if another workflow already applied it.
+
+Choose **Resolve splash** on a bomb's damage message to hand the result to Zone MJ. For a qualifying physical attack against the primary target, **QOL MJ 1.9.2** can announce Shield Block. The GM confirms the block and applies damage in the tracker. Native and Toolbelt damage controls are hidden on managed cards. External macros that edit HP directly can bypass these controls.
+
+**Correct this target** reverts the HP changes tied to its PF2e receipt and then excludes the target. Other rows remain intact. The current values must still match the receipt. Changes involving conditions, persistent damage, defeat, or a missing receipt require manual review. The correction does not refund a spent reaction.

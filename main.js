@@ -1,3 +1,4 @@
+import {ready,canBlock,handledOutside,healthSnapshot,captureCorrection,undoOne,isReceipt,reactionLabel} from "./resolution.js";
 import {configureProfile,applyEffects,installPersistentZones,isBombDamage,configureBomb,effectsFor} from "./profiles.js";
 import {healEffect,harmEffect} from "./heal.js";
 import {tr} from "./i18n.js";
@@ -14,8 +15,6 @@ const Chat = () => globalThis.CONFIG?.ChatMessage?.documentClass ?? ChatMessage;
 const findBoard = id => msgs().find(m=>validBoard(m)&&flag(m,"board").cast===id);
 const sharedPool=(a,b)=>a.actor===b.actor || (a.troop && a.troop===b.troop);
 const unfinished = r => r.status==="open"&&!r.excluded&&same(r);
-const ready = (b,r) => unfinished(r) && (b.deals ? automatic(b,r)!=null :
- (b.custom||b.rules) && (!b.stat||r.degree!=null) && (!!effectsFor(b,r)?.condition||!!effectsFor(b,r)?.uuid));
 const damageCard = b => {
  const m=msg(b.damageId);
  return isGMCard(m) && flag(m,"damageFor")===b.cast ? m : null;
@@ -38,7 +37,13 @@ function boardText(b) {
  const saved=rows.filter(r=>r.degree!=null).length;
  const summary=[rows.length+tr(rows.length===1?" cible":" cibles",rows.length===1?" target":" targets")];
  if(b.stat)summary.push(saved+tr(saved===1?" sauvegarde":" sauvegardes",saved===1?" save":" saves"));
- if(count)summary.push(count+tr(count===1?" validée":" validées"," resolved"));
+ if(count)summary.push(count+tr(count===1?" appliquée":" appliquées"," applied"));
+ const waiting=rows.filter(r=>r.status==="open"&&needsSave(b,r)&&r.degree==null&&r.override==null).length;
+ const reactions=rows.filter(r=>r.status==="open"&&r.reaction==="pending").length;
+ if(waiting)summary.push(waiting+tr(" sauvegardes en attente"," saves pending"));
+ if(reactions)summary.push(reactions+tr(" réactions annoncées"," reactions announced"));
+ const countReady=b.scene===canvas.scene?.id?rows.filter(r=>ready(b,r,damageCard(b))).length:0;
+ if(!b.closed&&countReady)summary.push(countReady+tr(" prêtes à appliquer"," ready to apply"));
  if(b.recharge)summary.push(tr("Recharge · round ","Cooldown · round ")+b.recharge);
  if(b.closed)summary.unshift(tr("Clôturé","Closed"));
  return card("Zone MJ · "+b.name,summary.join(" · "),"board",tr("Ouvrir le suivi","Open tracker"));
@@ -74,8 +79,16 @@ async function commit(m,b) {
  // Foundry can retain object references. Keep our mutable working copy separate.
  if(!await m.update({["flags."+ID+".board"]:structuredClone(b),content:boardText(b)}))throw Error(tr("Enregistrement du suivi refusé.","Could not save the tracker."));
  repaint(m);
+ const original=msg(b.custom?.bomb);
+ if(original&&flag(original,"managedDamage")){
+  const primary=b.rows.find(r=>r.id===b.custom.primary);
+  // A public damage card carries only availability, never hidden target or save data.
+  const open=!!(primary&&!b.closed&&!b.custom.missed&&!primary.excluded&&primary.status==="open"&&
+   primary.reaction!=="shield"&&!primary.reactionKind&&!handledOutside(b,primary));
+  if(flag(original,"blockWindow")!==open)await original.setFlag(ID,"blockWindow",open);
+ }
  const included = b.rows.filter(row => !row.excluded);
- const finished = b.closed || (included.length > 0 && included.every(row => row.status === "applied"));
+ const finished = b.closed || (included.length > 0 && included.every(row => ["applied","external"].includes(row.status)||handledOutside(b,row)));
  if(finished){
   const cast=msg(b.cast);
   if(cast&&!flag(cast,"targetsFinished")){
@@ -173,6 +186,7 @@ async function openCustomZone(profile,targets,{region=null,cast=null,cooldown=fa
   const m=await Chat().create({speaker:{alias:"Zone MJ"},content:boardText(b),whisper:idsGM(),flags:{[ID]:{board:structuredClone(b)}}});
   if(!m)throw Error(tr("Création du suivi refusée.","Could not create the tracker."));
   b.boardId=m.id;
+  if(b.custom?.bomb)await msg(b.custom.bomb)?.setFlag(ID,"managedDamage",true);
   await commit(m,b);
   if(!quiet)show(m);
   await sendPrompts(b);
@@ -295,7 +309,7 @@ async function openBoard(m) {
  });
 }
 function eligible(b,target) {
- return b.rows.filter(r=>(!target||target===r.id)&&ready(b,r));
+ return b.rows.filter(r=>(!target||target===r.id)&&ready(b,r,damageCard(b)));
 }
 async function confirmDamage(m,target) {
  const b=boardData(m);
@@ -307,7 +321,7 @@ async function confirmDamage(m,target) {
   const value=b.deals?" · "+estimate(dmg,automatic(b,r),b,r)+(r.effect==="healing"?tr(" PV soignés"," HP restored"):tr(" dégâts"," damage")):"";
   return "<li><b>"+esc(same(r).name)+"</b>"+value+effect+"</li>";
  }).join("");
- const extra=b.rows.filter(r=>unfinished(r)&&!ready(b,r)).length;
+ const extra=b.rows.filter(r=>unfinished(r)&&!ready(b,r,dmg)).length;
  const body="<p>"+esc(b.name)+(b.deals?tr(" · avant immunités, faiblesses et résistances."," · before immunities, weaknesses and resistances.") : "")+"</p><ul>"+list+"</ul>"+
   (extra?"<p>"+tr("Cibles en attente inchangées · ","Pending targets left unchanged · ")+extra+"</p>":"")+
   "<p>"+(!b.deals?tr("Les effets sélectionnés seront appliqués.","The selected effects will be applied."):b.heal?tr("PF2e va appliquer les soins et dégâts validés.","PF2e will apply the confirmed healing and damage."):tr("PF2e va traiter les dégâts validés.","PF2e will apply the confirmed damage."))+"</p>";
@@ -318,20 +332,33 @@ async function confirmDamage(m,target) {
    warn(tr("Les résultats ont changé. Vérifie le tableau avant de confirmer à nouveau.","Results have changed. Review the tracker before confirming again."));return;
   }
   const selected=eligible(state,target);
-  if(selected.length!==rows.length||selected.some(r=>state.rows.some(x=>x!==r&&!x.excluded&&sharedPool(x,r)))){
+  if(selected.length!==rows.length||selected.some(r=>!rows.some(previous=>previous.id===r.id)||
+    state.rows.some(x=>x!==r&&(!x.excluded||x.status==="applied")&&sharedPool(x,r)))){
    throw Error(tr("Cible indisponible ou acteur lié en double. Vérifie la sélection.","Missing target or duplicate linked actor. Check the selection."));
   }
   for(const r of selected) {
    const multiplier=automatic(state,r);
-   if(!ready(state,r))continue;
+   if(!ready(state,r,dmg))continue;
    // Persist before calling PF2e. A lost connection never turns into an automatic retry.
-   r.status="applying";r.appliedMultiplier=multiplier;
+   if(r.reaction==="shield"&&!canBlock(state,r)){
+    r.reaction="pending";
+    r.error=tr("Le bouclier ou le déclencheur a changé.","The shield or trigger changed.");
+    await commit(m,state);
+    continue;
+   }
+   r.status="applying";r.appliedMultiplier=multiplier;r.operation=foundry.utils.randomID();
    await commit(m,state);
    try{
     requireGM();
     const token=same(r);
     if(!token||(state.deals&&!damageCard(state)))throw Error(tr("La cible ou le jet a disparu.","The target or roll is missing."));
-    if(state.deals&&multiplier!==0)await applyDamage({damageMessage:dmg,target:token,multiplier,effect:r.effect,board:state});
+    if(state.deals&&multiplier!==0){
+     const before=healthSnapshot(token);
+     await applyDamage({damageMessage:dmg,target:token,multiplier,effect:r.effect,board:state,
+      operation:r.operation,shieldBlock:r.reaction==="shield"});
+     const effect=effectsFor(state,r);
+     if(!effect?.condition&&!effect?.uuid)r.correction=captureCorrection(token,r.operation,before);
+    }
     if(state.custom||state.rules)await applyEffects(state,r,token.actor);
     r.status="applied";
    }catch(e){
@@ -346,17 +373,35 @@ async function confirmDamage(m,target) {
 async function operate(m,action,target,value){
  requireGM();
  const b=boardData(m);
- if(actions.has(m.id)||b.closed)return;
+ if(actions.has(m.id)||(b.closed&&action!=="undo"))return;
  actions.add(m.id);
  try{
   if(action==="apply")return await confirmDamage(m,target);
   if(action==="close"&&!await confirmAction(tr("Clôturer le suivi","Close tracker"),tr("<p>Fermer les demandes restantes sans changer les PV ni supprimer la zone ?</p>","<p>Close pending requests and leave HP and the area unchanged?</p>"),tr("Clôturer","Close")))return;
   const previous=b.rows.find(x=>x.id===target);
+  if(action==="external"&&!await confirmAction(tr("Déjà traité ailleurs","Already resolved elsewhere"),
+   "<p>"+esc(tr("Verrouiller cette cible dans Zone MJ sans modifier ses PV ?","Lock this target in Zone MJ without changing its HP?"))+"</p>",
+   tr("Confirmer","Confirm")))return;
+  if(action==="undo"&&(!previous?.correction||!await confirmAction(tr("Corriger cette cible","Correct this target"),
+   "<p>"+esc(tr("Annuler l’application de Zone MJ pour ce pion uniquement, puis l’exclure ?","Undo the Zone MJ application for this token only, then exclude it?"))+"</p>",
+   tr("Annuler l’application","Undo application"))))return;
   if(action==="roll"&&previous?.owner&&!await confirmAction(tr("Sauvegarde du PJ","PC saving throw"),tr("<p>Effectuer la sauvegarde à la place du joueur ?</p>","<p>Roll the save on the player’s behalf?</p>"),tr("Lancer","Roll")))return;
   await serial(b.cast,async()=>{
    const state=boardData(m);
-   if(state.closed)return;
+   if(state.closed&&action!=="undo")return;
    const row=state.rows.find(r=>r.id===target);
+   if(action==="undo"){
+    if(!row?.correction||!["applied","correcting"].includes(row.status))return;
+    row.status="correcting";
+    await commit(m,state);
+    try{
+     await undoOne(row);
+     row.status="open";row.excluded=true;row.corrected=true;row.reaction=null;
+     row.correction=null;row.error=null;
+    }catch(error){row.error=error.message}
+    await commit(m,state);
+    return;
+   }
    if(target&&(!row||row.status!=="open"||!same(row)))return;
    if(["npcs","roll"].includes(action)) {
     if(!state.stat||!Number.isFinite(state.dc))return;
@@ -371,6 +416,19 @@ async function operate(m,action,target,value){
     return;
    }
    switch(action){
+    case "reaction":
+     if(!row||row.excluded||handledOutside(state,row))return;
+     row.reaction="pending";row.error=null;break;
+    case "reaction-done":
+     if(!row||row.excluded||handledOutside(state,row))return;
+     row.reaction="reviewed";row.error=null;break;
+    case "block":
+     if(!row||row.excluded||row.reaction!=="pending"||!canBlock(state,row)||handledOutside(state,row))return;
+     row.reaction="shield";row.error=null;break;
+    case "external":
+     if(!row||row.excluded)return;
+     row.status="external";row.error=null;
+     await dismiss(row);break;
     case "damage": await damage(state);break;
     case "close":
      state.closed=true;
@@ -411,11 +469,51 @@ async function operate(m,action,target,value){
   });
  }finally{actions.delete(m.id);repaint(m)}
 }
+async function receiveReaction(m,userId){
+ const payload=flag(m,"reaction");
+ if(!payload||m.author?.id!==userId||payload.slug!=="shield-block"||
+    m.flags?.pf2e?.context?.type!=="reaction"||typeof payload.source!=="string")return;
+ const board=findBoard("bomb-"+payload.source);
+ if(!board||!flag(msg(payload.source),"managedDamage"))return;
+ await serial(flag(board,"board").cast,async()=>{
+  const state=structuredClone(flag(board,"board"));
+  const scene=game.scenes?.get(state.scene)??(canvas.scene?.id===state.scene?canvas.scene:null);
+  const row=state.rows.find(r=>scene?.tokens.get(r.id)?.uuid===payload.token);
+  const token=row&&scene?.tokens.get(row.id);
+  if(!token||token.actor?.uuid!==row.actor||token.hidden&&!m.author.isGM)return;
+  if(state.closed||!row||row.excluded||row.status!=="open"||row.reaction==="shield"||row.reactionKind||
+     !token.actor.testUserPermission(m.author,"OWNER")||m.speaker?.token!==token.id||handledOutside(state,row,token)||!canBlock(state,row,token))return;
+  const hasShield=Array.from(token.actor.items??[]).some(i=>i.slug==="shield-block"&&!i.isSuppressed);
+  if(!hasShield)return;
+  row.reaction="pending";row.reactionKind="shield-block";
+  await commit(board,state);
+ });
+}
+const managed=m=>flag(m,"damageFor")||flag(m,"managedDamage");
+
 function bindCard(m,root) {
  // PF2e can include its own damage controls in the roll HTML even when
  // suppressDamageButtons is set. Remove these only from our common roll.
- if(isGMCard(m)&&flag(m,"damageFor")){
-  for(const controls of root.querySelectorAll(".damage-application,.pf2e-toolbelt-target-buttons"))controls.remove();
+ if(isReceipt(m)&&isGMCard(m)){
+  root.classList.add("zm-receipt");
+  for(const button of root.querySelectorAll('[data-action="revertDamage"]'))button.remove();
+  return;
+ }
+ if(managed(m)){
+  root.classList.add("zm-managed-damage");
+  for(const controls of root.querySelectorAll('.damage-application,.pf2e-toolbelt-target-buttons,[data-action="applyDamage"],[data-action="shieldBlock"]'))controls.remove();
+  if(m.isContentVisible!==false&&!root.querySelector(".zm-managed-label")){
+   const label=document.createElement("p");label.className="zm-managed-label";
+   label.textContent=reactionLabel();
+   const tracker=isGMCard(m)&&flag(m,"damageFor")?findBoard(flag(m,"damageFor")):findBoard("bomb-"+m.id);
+   if(chief()&&tracker){
+    const open=document.createElement("button");
+    open.type="button";open.textContent=tr("Ouvrir le suivi","Open tracker");
+    open.onclick=()=>run(()=>openBoard(tracker));
+    label.append(" ",open);
+   }
+   (root.querySelector(".message-content")??root).append(label);
+  }
   return;
  }
  if(m.isContentVisible===false)return;
@@ -471,11 +569,12 @@ Hooks.once("init",()=>{
  installCasting(start);
  installPersistentZones(openCustomZone);
 });
-Hooks.on("createChatMessage",m=>{
+Hooks.on("createChatMessage",(m,_options,userId)=>{
  if(isGMCard(m)&&flag(m,"invite"))alertPlayer(m);
  if(!chief())return;
  if(flag(m,"request"))run(()=>resolve(flag(m,"request"),m.author));
  if(flag(m,"saveRequest"))run(()=>handleSaveRequest(m));
+ if(flag(m,"reaction"))run(()=>receiveReaction(m,userId));
  if(marker(m))run(()=>handleResult(m));
 });
 Hooks.on("renderChatMessageHTML",bindCard);
@@ -487,4 +586,17 @@ Hooks.on("getSceneControlButtons",controls=>{
  controls.tokens.tools.zoneMJ={name:"zoneMJ",title:tr("Zone MJ · Résoudre une région","Zone MJ · Resolve a region"),
   icon:"fa-solid fa-burst",button:true,order:Object.keys(controls.tokens.tools).length+10,
   onChange:()=>run(()=>configureProfile(null,openCustomZone))};
+});
+
+// Foundry 14's right-click menu is independent of the rendered damage buttons.
+Hooks.on("getDocumentContextOptions",(_application,options)=>{
+ if(!Array.isArray(options))return;
+ for(const option of options){
+  if(!String(option.label??option.name).startsWith("PF2E.DamageButton."))continue;
+  const visible=option.visible;
+  option.visible=function(element){
+   const id=element?.closest?.("[data-message-id]")?.dataset.messageId??element?.dataset?.messageId;
+   return !managed(msg(id))&&(typeof visible==="function"?visible.call(this,element):visible!==false);
+  };
+ }
 });
