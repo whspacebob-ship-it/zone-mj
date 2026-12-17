@@ -55,7 +55,8 @@ async function createDamageMessage({ spell, message, source }) {
   if (!template?.damage?.roll || context?.sourceType !== "save") {
     throw new Error(tr("PF2e ne fournit pas de dégâts sur sauvegarde pour ce sort.", "PF2e did not provide a saving throw damage roll for this spell."));
   }
-  const roll = await template.damage.roll.evaluate({ allowInteractive: false });
+  // Let Foundry choose physical or virtual dice on the GM's client.
+  const roll = await template.damage.roll.evaluate({ allowInteractive: true });
   const heal = isAreaHeal(item);
   validateRoll(roll, heal);
 
