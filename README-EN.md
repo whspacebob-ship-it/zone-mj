@@ -1,4 +1,4 @@
-# Zone MJ 1.2.3 · PF2e area spells
+# Zone MJ 1.3.1 · PF2e area spells
 
 ## Installation and GM settings
 
@@ -40,3 +40,8 @@ Under **Conditions, buffs and debuffs**, assign a condition and a PF2e Effect it
 ### Alchemical bombs
 
 Choose **Resolve splash** on the native PF2e damage message. Check the primary target and splash radius, and exclude creatures protected by an ability. On a hit, the primary target uses the native damage roll and surrounding creatures take splash only. A miss applies splash only. Complete the application in the Zone MJ tracker when using this workflow.
+
+## License
+
+The project's original code and documentation are licensed under the [GNU General Public License, version 3 only](LICENSE) (GPL-3.0-only).
+The [historical MIT notice](NOTICE-MIT) preserves the attribution and terms of prior MIT releases. Foundry and Pathfinder content is not included.
