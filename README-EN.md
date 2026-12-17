@@ -1,4 +1,4 @@
-# Zone MJ 1.2.2 · PF2e area spells
+# Zone MJ 1.2.3 · PF2e area spells
 
 ## Installation and GM settings
 
@@ -23,4 +23,4 @@ Select the three-action variant on the PF2e card and place the 30-foot emanation
 
 Zone MJ clears the targets it added on the caster’s client once all included targets have been resolved or the GM closes the tracker. Partial application keeps targets selected.
 
-The shared damage or healing roll follows the GM’s Foundry dice setting. Saves follow the roller’s setting.
+All saving throws and the shared damage or healing roll use the active GM’s dice settings. A player can request a saving throw from the prompt, and the GM enters any physical dice on the GM client.

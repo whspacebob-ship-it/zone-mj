@@ -176,6 +176,31 @@ async function start({message,template}) {
  return !!await Chat().create({speaker:{alias:"Zone MJ"},whisper:idsGM(),flags:{[ID]:{request}},
   content:requestContent(request.name)});
 }
+const pendingSaveRequests = new Set();
+async function handleSaveRequest(request) {
+ const inviteId=flag(request,"saveRequest");
+ if(typeof inviteId!=="string"||!request.author||request.author.isGM||pendingSaveRequests.has(inviteId))return;
+ const invitation=msg(inviteId), invite=flag(invitation,"invite");
+ if(!isGMCard(invitation)||!invite||invite.done||invite.user!==request.author.id)return;
+ const board=msg(invite.boardId), info=flag(board,"board");
+ if(!validBoard(board)||info.closed||info.scene!==canvas.scene?.id||invite.scene!==info.scene||invite.cast!==info.cast)return;
+
+ pendingSaveRequests.add(inviteId);
+ try{
+  await serial(info.cast,async()=>{
+   const current=boardData(board);
+   if(current.closed)return;
+   await sync(board,current);
+   const row=current.rows.find(entry=>entry.id===invite.target);
+   const token=row&&unfinished(row);
+   if(!token||token.hidden||token.actor.type!=="character"||token.actor.uuid!==invite.actor||
+      row.invite!==inviteId||row.owner!==request.author.id||row.degree!=null||!needsSave(current,row)||
+      !token.actor.testUserPermission(request.author,"OWNER"))return;
+   await rollSave(current,token);
+   await sync(board,current);
+  });
+ }finally{pendingSaveRequests.delete(inviteId)}
+}
 async function handleResult(result) {
  const m=msg(marker(result)?.[1]);
  if(!validBoard(m))return;
@@ -361,7 +386,7 @@ Hooks.once("init",()=>{
   ["privateNPC",tr("Sauvegardes des PNJ réservées au MJ","Private NPC saves"),
    tr("Envoie les jets des PNJ aux MJ uniquement.","Only GMs receive NPC saving throws."),true],
   ["worldDialogs",tr("Afficher les modificateurs de sauvegarde","Show saving throw modifiers"),
-   tr("Affiche le dialogue PF2e avant chaque sauvegarde pour toute la table.","Show the PF2e dialog before every saving throw for everyone at the table."),false]
+   tr("Affiche le dialogue PF2e chez le MJ avant chaque sauvegarde.","Show the PF2e dialog on the GM client before every saving throw."),false]
  ])game.settings.register(ID,key,{name,hint,scope:"world",restricted:true,config:true,type:Boolean,default:defaultValue});
  installCasting(start);
 });
@@ -369,6 +394,7 @@ Hooks.on("createChatMessage",m=>{
  if(isGMCard(m)&&flag(m,"invite"))alertPlayer(m);
  if(!chief())return;
  if(flag(m,"request"))run(()=>resolve(flag(m,"request"),m.author));
+ if(flag(m,"saveRequest"))run(()=>handleSaveRequest(m));
  if(marker(m))run(()=>handleResult(m));
 });
 Hooks.on("renderChatMessageHTML",bindCard);

@@ -1,9 +1,9 @@
-import {ID,needsSave,flag,doc,msg,run,warn,setting,labels,isGMCard,same,card,idsGM} from "./util.js";
+import {ID,gm,requireGM,needsSave,flag,doc,msg,run,warn,setting,labels,isGMCard,same,card,idsGM} from "./util.js";
 import {tr} from "./i18n.js";
 const attempts=new Set();
 const prompts=new Map();
 const areaName=()=>tr("Sort de zone","Area spell");
-const rollLabel=stat=>tr("Lancer · ","Roll · ")+(labels[stat]??tr("Sauvegarde","Save"));
+const rollLabel=stat=>tr("Demander le jet · ","Request roll · ")+(labels[stat]??tr("Sauvegarde","Save"));
 const closedInvite=()=>`<small>Zone MJ · ${tr("Demande de sauvegarde clôturée.","Save request closed.")}</small>`;
 function inviteCard(name,spell,stat){
  return card(tr("Zone · ","Area · ")+name,spell+tr(" · Sauvegarde demandée par le MJ"," · Save requested by the GM"),"save",rollLabel(stat));
@@ -45,22 +45,32 @@ export function alertPlayer(m){
 export async function answer(m){
  const inv=validInvite(m);
  if(!inv||attempts.has(m.id))return warn(tr("Cette sauvegarde est déjà traitée ou indisponible.","This save has already been handled or is unavailable."));
- attempts.add(m.id);closePrompt(m.id);
- let ok=false;
+ const referee=gm();
+ if(!referee)return warn(tr("Aucun MJ actif.","No active GM."));
+ attempts.add(m.id);
  try{
-  const t=doc(inv.target);
-  ok=!!await rollSave(inv,t);
- }finally{if(!ok){attempts.delete(m.id);alertPlayer(m)}}
+  const Chat=globalThis.CONFIG?.ChatMessage?.documentClass??ChatMessage;
+  await Chat.create({
+   whisper:[referee.id],
+   flags:{[ID]:{saveRequest:m.id}},
+   content:tr("Zone MJ · Demande de jet de sauvegarde.","Zone MJ · Saving throw requested.")
+  });
+ }finally{attempts.delete(m.id)}
 }
 export async function rollSave(b,t){
+ requireGM();
  const spell=msg(b.cast)?.item;
  if(!spell||spell.type!=="spell"||!t?.actor?.isOwner)throw Error(tr("Sort ou permissions indisponibles.","The spell is unavailable or you lack permission."));
  const stat=t.actor.saves?.[b.stat]??t.actor.getStatistic(b.stat);
  if(!stat||!Number.isFinite(b.dc)||!labels[b.stat])throw Error(tr("Vérifie le DD et le type de sauvegarde.","Check the DC and saving throw type."));
  const roller=stat.check?.roll?stat.check:stat;
  const params={token:t,item:spell,origin:spell.actor,dc:{value:b.dc},extraRollOptions:["zone-mj:save:"+b.boardId+":"+t.id],skipDialog:!setting("worldDialogs")};
- if(game.user.isGM&&(t.hidden||t.actor.type==="npc"&&setting("privateNPC"))){
-  if(Number(game.release?.generation)>=14)params.messageMode="gm";else params.rollMode="gmroll";
+ const modern=Number(game.release?.generation)>=14;
+ const modeKey=modern?"messageMode":"rollMode";
+ const blindMode=modern?"blind":"blindroll";
+ // An already-private GM check can still show the physical dice dialog.
+ if(t.hidden||(t.actor.type==="npc"&&setting("privateNPC"))||game.settings.get("core",modeKey)===blindMode){
+  params[modeKey]=modern?"gm":"gmroll";
  }
  return roller.roll(params);
 }
@@ -92,7 +102,7 @@ export function readResult(m,b){
  const r=b.rows.find(x=>x.id===match[2]),c=m.flags.pf2e.context;
  const t=r&&same(r);
  if(!t||!needsSave(b,r)||r.manual||!m.rolls?.length||!Number.isFinite(m.rolls[0]?.total)||r.excluded||r.status!=="open"||!m.author||r.result===m.id)return;
- if(!m.author.isGM&&(t.actor.type!=="character"||m.author.id!==r.owner||!t.actor.testUserPermission(m.author,"OWNER")))return;
+ if(!m.author.isGM)return;
  if(c.token!==t.id||c.actor!==t.actor.id||c.dc?.value!==b.dc||c.type!=="saving-throw")return;
  if(!b.stat||!(m.flags.pf2e.modifierName===b.stat||c.options.includes("check:statistic:"+b.stat)))return;
  const n=["criticalFailure","failure","success","criticalSuccess"].indexOf(c.outcome);

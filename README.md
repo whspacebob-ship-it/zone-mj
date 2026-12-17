@@ -1,4 +1,4 @@
-# Zone MJ 1.2.2 · Sorts de zone PF2e
+# Zone MJ 1.2.3 · Sorts de zone PF2e
 
 [English guide](README-EN.md)
 
@@ -24,7 +24,7 @@ Zone MJ organise le premier impact d’un sort de zone. Il fonctionne séparéme
 
 1. Le joueur ou le MJ lance le sort avec la fiche PF2e ou un HUD qui produit la même carte publique. Il clique sur **Placer la zone**, ajuste le gabarit ou la région, puis confirme sur la carte. **Plus tard** laisse le bouton natif de placement disponible. Annuler le placement ne rembourse ni les actions ni l’emplacement du sort.
 2. Au placement effectif, Zone MJ remplace les cibles visibles du lanceur par les PJ et PNJ couverts. Le MJ recalcule la liste sur sa scène et ouvre un suivi privé, y compris pour les pions cachés. La liste est figée au placement. Vérifie les alliés, le lanceur, les créatures vaincues et les exceptions du sort. Décoche une cible à écarter. Pour en ajouter, sélectionne ses pions dans Foundry et clique sur **Ajouter la sélection**.
-3. Les propriétaires connectés des PJ reçoivent une demande individuelle. **Lancer · Réflexes** utilise directement le PJ concerné sans sélectionner de pion. **Plus tard** laisse la demande dans le chat. Le personnage attribué au joueur est prioritaire si un PJ a plusieurs propriétaires. Un PJ sans propriétaire connecté ou caché reste au MJ.
+3. Les propriétaires connectés des PJ reçoivent une demande individuelle. **Demander le jet · Réflexes** lance la sauvegarde du PJ sur le client du MJ actif. **Plus tard** laisse la demande dans le chat. Le personnage attribué au joueur est prioritaire si un PJ a plusieurs propriétaires. Un PJ sans propriétaire connecté ou caché reste au MJ.
 4. Le MJ lance les sauvegardes des PNJ individuellement ou via **Jets des PNJ**. Le bouton **Lancer à sa place** demande confirmation pour un PJ connecté. Les boutons natifs de sauvegarde d’autres cartes ne transmettent pas leurs résultats à ce tableau. Utilise le menu du degré de réussite pour reporter un jet externe ou rectifier un résultat.
 5. Dès que les demandes sont envoyées, un unique jet de dégâts commun part depuis le client MJ, au rang du sort. Il peut apparaître avant les réponses. Pour **21 dégâts** et une sauvegarde basique, le tableau propose 42 en échec critique, 21 en échec, 10 en réussite et 0 en réussite critique pour un seul type de dégâts. PF2e applique ensuite les immunités, faiblesses et résistances. La colonne **Part** permet de modifier chaque proposition. Pour une sauvegarde non basique, choisis la part d’après le texte du sort. Une part choisie explicitement peut aussi remplacer une sauvegarde manquante.
 6. Clique sur le montant d’une cible ou sur **Appliquer aux cibles prêtes**, puis vérifie le récapitulatif et confirme. Les autres cibles restent en attente. Les PV ne changent que sur confirmation du MJ dans Zone MJ. Une cible validée reste verrouillée. Vérifie les PV en cas d’interruption ou d’erreur, puis termine la correction dans PF2e.
@@ -33,7 +33,7 @@ Zone MJ organise le premier impact d’un sort de zone. Il fonctionne séparéme
 ## Réglages et reprise
 
 - Dans les paramètres de Zone MJ, le MJ peut désactiver la proposition de placement ou le jet automatique de dégâts. Le placement depuis la carte PF2e reste actif. Le MJ fixe le ciblage automatique et la fenêtre de modificateurs pour tout le monde. Après mise à jour, les valeurs initiales sont ciblage actif et fenêtre désactivée. Les anciens réglages locaux de ciblage et de modificateurs ne sont pas importés.
-- Les sauvegardes des PNJ vont par défaut aux MJ. Les pions cachés conservent des jets privés. Le jet commun d’un sort public peut être visible de tous. Si un joueur a choisi des jets réservés à lui seul, le MJ peut lui demander de changer leur visibilité ou renseigner le résultat.
+- Les sauvegardes des PNJ vont par défaut aux MJ. Les pions cachés conservent des jets privés. Le jet commun d’un sort public peut être visible de tous.
 - En l’absence de MJ, reprends la zone sur la carte du sort dès son retour. Si le MJ consultait une autre scène, il revient sur la bonne scène et clique sur **Résoudre** dans la demande privée. **Relancer les demandes** réattribue les PJ en attente aux propriétaires connectés. Un DD absent bloque les invitations et les jets jusqu’à sa saisie par le MJ. Le DD est modifiable avant le premier résultat.
 - Garde les messages du sort, des jets et du suivi dans le chat. La reprise et la détection des doublons utilisent cet historique. Évite de supprimer ces cartes ou de faire résoudre le même sort par plusieurs onglets MJ. Le module ne peut pas empêcher les modifications manuelles des PV ni les actions d’autres modules.
 
@@ -56,4 +56,4 @@ Choisis la variante à trois actions sur la carte PF2e et place l’émanation d
 
 Zone MJ désélectionne les cibles qu’il a ajoutées sur le client du lanceur quand toutes les cibles incluses ont été traitées ou que le MJ clôture le suivi. Une application partielle conserve les cibles.
 
-Le jet commun de dégâts ou de soins suit le mode de dés du MJ. Les sauvegardes suivent le mode de dés de la personne qui les lance.
+Les sauvegardes des PJ et PNJ ainsi que le jet commun suivent le mode de dés du MJ actif. En mode manuel, le dialogue de saisie s’ouvre chez le MJ.
