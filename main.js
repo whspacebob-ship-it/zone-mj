@@ -1,4 +1,5 @@
-import {healEffect} from "./heal.js";
+import {configureProfile,applyEffects,installPersistentZones,isBombDamage,configureBomb,effectsFor} from "./profiles.js";
+import {healEffect,harmEffect} from "./heal.js";
 import {tr} from "./i18n.js";
 import {ID, needsSave, run, warn, msg, msgs, gm, chief, idsGM, requireGM, flag, setting, card, isGMCard, validBoard, boardData, rowOf, same, saveData, recipient, automatic, estimate, esc} from "./util.js";
 import {installCasting, readCast, findTemplate} from "./cast.js";
@@ -13,7 +14,8 @@ const Chat = () => globalThis.CONFIG?.ChatMessage?.documentClass ?? ChatMessage;
 const findBoard = id => msgs().find(m=>validBoard(m)&&flag(m,"board").cast===id);
 const sharedPool=(a,b)=>a.actor===b.actor || (a.troop && a.troop===b.troop);
 const unfinished = r => r.status==="open"&&!r.excluded&&same(r);
-const ready = (b,r) => unfinished(r) && automatic(b,r)!=null;
+const ready = (b,r) => unfinished(r) && (b.deals ? automatic(b,r)!=null :
+ (b.custom||b.rules) && (!b.stat||r.degree!=null) && (!!effectsFor(b,r)?.condition||!!effectsFor(b,r)?.uuid));
 const damageCard = b => {
  const m=msg(b.damageId);
  return isGMCard(m) && flag(m,"damageFor")===b.cast ? m : null;
@@ -37,6 +39,7 @@ function boardText(b) {
  const summary=[rows.length+tr(rows.length===1?" cible":" cibles",rows.length===1?" target":" targets")];
  if(b.stat)summary.push(saved+tr(saved===1?" sauvegarde":" sauvegardes",saved===1?" save":" saves"));
  if(count)summary.push(count+tr(count===1?" validée":" validées"," resolved"));
+ if(b.recharge)summary.push(tr("Recharge · round ","Cooldown · round ")+b.recharge);
  if(b.closed)summary.unshift(tr("Clôturé","Closed"));
  return card("Zone MJ · "+b.name,summary.join(" · "),"board",tr("Ouvrir le suivi","Open tracker"));
 }
@@ -90,7 +93,8 @@ function addRows(b,tokens){
   if(!["character","npc"].includes(t.actor?.type)||b.rows.some(r=>r.id===t.id))continue;
   const r=rowOf(t);
   if(b.heal){
-   r.effect=healEffect(t.actor);
+   r.effect=b.harm?harmEffect(t.actor):healEffect(t.actor);
+   if(b.harm&&r.effect==="healing")r.excluded=true;
    if(!r.effect)continue;
   }
   r.troop=t.flags?.pf2e?.troop?.id??null;
@@ -114,6 +118,7 @@ async function damage(b) {
  if(!b.deals||b.mixed||damageCard(b))return;
  if(b.rows.some(r=>r.status!=="open"))throw Error(tr("Jet initial manquant après validation. Poursuis manuellement.","The damage roll is missing after confirmation. Continue manually."));
  try {
+  if(b.custom){b.damageId=(await rollDamage({custom:b})).id;b.error="";return}
   const cast=readCast(msg(b.cast));
   if(!cast||cast.spell.uuid!==b.spell||cast.spell.rank!==b.rank||cast.source.id!==b.source)throw Error(tr("Le sort ou son rang a changé.","The spell or its rank has changed."));
   b.damageId=(await rollDamage(cast)).id;
@@ -122,6 +127,58 @@ async function damage(b) {
   b.error=String(e.message??e);
   console.warn("Zone MJ | Dégâts",e);
  }
+}
+async function openCustomZone(profile,targets,{region=null,cast=null,cooldown=false,original=null,quiet=false}={}){
+ requireGM();
+ const prior=original&&findBoard(original);
+ if(prior){
+  const state=boardData(prior);
+  if(state.closed||state.rows.some(r=>r.status!=="open"))throw Error(tr("L’application a déjà commencé.","Application has already started."));
+  await serial(state.cast,async()=>{
+   const fresh=boardData(prior);
+   if(fresh.closed||fresh.rows.some(r=>r.status!=="open"))return;
+   fresh.rules=profile;
+   await commit(prior,fresh);
+   show(prior);
+  });
+  return;
+ }
+ const matching=cast&&findBoard(cast);
+ if(matching){if(!quiet)show(matching);return}
+ const key=cast??(original?`custom-${original}`:`custom-${foundry.utils.randomID()}`);
+ const existing=findBoard(key);
+ if(existing){if(!quiet)show(existing);return}
+ const encounter=game.combat;
+ const track=cooldown&&profile.cooldown&&encounter?.started;
+ const trackKey=profile.itemUuid??region;
+ const available=encounter?.getFlag(ID,"recharge")?.find(entry=>entry.key===trackKey);
+ if(track&&available?.round>encounter.round)throw Error(tr("Disponible au round ","Available in round ")+available.round);
+ const b={custom:profile,name:profile.name,stat:profile.stat??null,dc:profile.dc??null,basic:!!profile.basic,
+  deals:!!(profile.formula||profile.bomb),mixed:false,rank:null,source:profile.sourceId,boardId:null,
+  cast:key,area:region,scene:canvas.scene.id,hasDefense:!!profile.stat,
+  revision:0,rows:[],closed:false,error:"",damageId:null};
+ addRows(b,targets);
+ await serial(track?"recharge-"+encounter.id:key,async()=>{
+  if(findBoard(key))return;
+  if(track){
+   const entries=encounter.getFlag(ID,"recharge")??[];
+   if(entries.some(entry=>entry.key===trackKey&&entry.round>encounter.round))
+    throw Error(tr("Capacité en recharge.","Ability on cooldown."));
+   const duration=await new Roll(profile.cooldown).evaluate({allowInteractive:true});
+   if(!Number.isSafeInteger(duration.total)||duration.total<1)throw Error(tr("Recharge annulée.","Cooldown roll canceled."));
+   const round=encounter.round+duration.total;
+   await encounter.setFlag(ID,"recharge",[...entries.filter(entry=>entry.key!==trackKey),{key:trackKey,round}]);
+   b.recharge=round;
+  }
+  const m=await Chat().create({speaker:{alias:"Zone MJ"},content:boardText(b),whisper:idsGM(),flags:{[ID]:{board:structuredClone(b)}}});
+  if(!m)throw Error(tr("Création du suivi refusée.","Could not create the tracker."));
+  b.boardId=m.id;
+  await commit(m,b);
+  if(!quiet)show(m);
+  await sendPrompts(b);
+  if(setting("autoDamage")&&b.rows.some(unfinished))await damage(b);
+  await commit(m,b);
+ });
 }
 async function resolve(request,author) {
  const {cast,scene,area}=request;
@@ -243,16 +300,21 @@ function eligible(b,target) {
 async function confirmDamage(m,target) {
  const b=boardData(m);
  const dmg=damageCard(b),rows=eligible(b,target);
- if(!dmg||!rows.length||b.closed)return;
- const list=rows.map(r=>"<li><b>"+esc(same(r).name)+"</b> · "+estimate(dmg,automatic(b,r))+(r.effect==="healing"?tr(" PV soignés"," HP restored"):tr(" dégâts"," damage"))+"</li>").join("");
+ if((b.deals&&!dmg)||!rows.length||b.closed)return;
+ const list=rows.map(r=>{
+  const profile=effectsFor(b,r);
+  const effect=profile?.condition||profile?.uuid?tr(" · effet configuré"," · configured effect"):"";
+  const value=b.deals?" · "+estimate(dmg,automatic(b,r),b,r)+(r.effect==="healing"?tr(" PV soignés"," HP restored"):tr(" dégâts"," damage")):"";
+  return "<li><b>"+esc(same(r).name)+"</b>"+value+effect+"</li>";
+ }).join("");
  const extra=b.rows.filter(r=>unfinished(r)&&!ready(b,r)).length;
- const body="<p>"+esc(b.name)+tr(" · avant immunités, faiblesses et résistances."," · before immunities, weaknesses and resistances.")+"</p><ul>"+list+"</ul>"+
+ const body="<p>"+esc(b.name)+(b.deals?tr(" · avant immunités, faiblesses et résistances."," · before immunities, weaknesses and resistances.") : "")+"</p><ul>"+list+"</ul>"+
   (extra?"<p>"+tr("Cibles en attente inchangées · ","Pending targets left unchanged · ")+extra+"</p>":"")+
-  "<p>"+(b.heal?tr("PF2e va appliquer les soins et dégâts validés.","PF2e will apply the confirmed healing and damage."):tr("PF2e va traiter les dégâts validés.","PF2e will apply the confirmed damage."))+"</p>";
- if(!await confirmAction(b.heal?tr("Valider les soins et dégâts","Confirm healing and damage"):tr("Valider les dégâts","Confirm damage"),body,tr("Appliquer","Apply")))return;
+  "<p>"+(!b.deals?tr("Les effets sélectionnés seront appliqués.","The selected effects will be applied."):b.heal?tr("PF2e va appliquer les soins et dégâts validés.","PF2e will apply the confirmed healing and damage."):tr("PF2e va traiter les dégâts validés.","PF2e will apply the confirmed damage."))+"</p>";
+ if(!await confirmAction((b.custom||b.rules)?tr("Valider la résolution de zone","Confirm area resolution"):b.heal?tr("Valider les soins et dégâts","Confirm healing and damage"):tr("Valider les dégâts","Confirm damage"),body,tr("Appliquer","Apply")))return;
  await serial(b.cast,async()=>{
   const state=boardData(m);
-  if(state.closed||state.revision!==b.revision||damageCard(state)?.id!==dmg.id||await sync(m,state)){
+  if(state.closed||state.revision!==b.revision||damageCard(state)?.id!==dmg?.id||await sync(m,state)){
    warn(tr("Les résultats ont changé. Vérifie le tableau avant de confirmer à nouveau.","Results have changed. Review the tracker before confirming again."));return;
   }
   const selected=eligible(state,target);
@@ -261,15 +323,16 @@ async function confirmDamage(m,target) {
   }
   for(const r of selected) {
    const multiplier=automatic(state,r);
-   if(!unfinished(r)||multiplier==null)continue;
+   if(!ready(state,r))continue;
    // Persist before calling PF2e. A lost connection never turns into an automatic retry.
    r.status="applying";r.appliedMultiplier=multiplier;
    await commit(m,state);
    try{
     requireGM();
     const token=same(r);
-    if(!token||!damageCard(state))throw Error(tr("La cible ou le jet a disparu.","The target or roll is missing."));
-    if(multiplier!==0)await applyDamage({damageMessage:dmg,target:token,multiplier,effect:r.effect});
+    if(!token||(state.deals&&!damageCard(state)))throw Error(tr("La cible ou le jet a disparu.","The target or roll is missing."));
+    if(state.deals&&multiplier!==0)await applyDamage({damageMessage:dmg,target:token,multiplier,effect:r.effect,board:state});
+    if(state.custom||state.rules)await applyEffects(state,r,token.actor);
     r.status="applied";
    }catch(e){
     console.error("Zone MJ | Application interrompue",e);
@@ -326,7 +389,11 @@ async function operate(m,action,target,value){
     case "include":
      if(value&&state.rows.some(r=>r!==row&&sharedPool(r,row)&&!r.excluded))throw Error(tr("Un autre pion partage déjà les PV de cet acteur.","Another token already shares this actor’s HP."));
      row.excluded=!value;
-     if(row.excluded){await dismiss(row);row.invite=null}else await sendPrompts(state);
+     if(row.excluded){await dismiss(row);row.invite=null}
+     else {
+      await sendPrompts(state);
+      if(setting("autoDamage")&&!state.damageId)await damage(state);
+     }
      break;
     case "degree":
      if(!["","0","1","2","3"].includes(value))return;
@@ -364,7 +431,20 @@ function bindCard(m,root) {
  }else if(inv&&isGMCard(m)){
   content=inviteContent(m);
   if(!inv.done&&inv.user===game.user.id)handler=()=>answer(m);
- }else return;
+ }else {
+  if(!chief()||m.flags?.pf2e?.origin?.traits?.includes("aura")||
+     !m.item||m.item.system?.traits?.value?.includes("aura"))return;
+  const bomb=isBombDamage(m);
+  const ability=["action","feat"].includes(m.item.type)||m.item.actor?.type==="hazard"||
+   (m.item.type==="spell"&&findBoard(m.id)&&!m.item.slug?.match(/^(?:heal|harm)$/));
+  if(!bomb&&!ability)return;
+  const button=document.createElement("button");
+  button.type="button";
+  button.textContent=bomb?tr("Résoudre l’éclaboussure","Resolve splash"):tr("Configurer la zone","Configure area");
+  button.onclick=()=>run(()=>bomb?configureBomb(m,openCustomZone):configureProfile(m,openCustomZone));
+  node.append(button);
+  return;
+ }
  // Rebuild only our own private cards, escaping dynamic fields in card().
  // Other clients can use a different language from the author.
  if(!content)return;
@@ -389,6 +469,7 @@ Hooks.once("init",()=>{
    tr("Affiche le dialogue PF2e chez le MJ avant chaque sauvegarde.","Show the PF2e dialog on the GM client before every saving throw."),false]
  ])game.settings.register(ID,key,{name,hint,scope:"world",restricted:true,config:true,type:Boolean,default:defaultValue});
  installCasting(start);
+ installPersistentZones(openCustomZone);
 });
 Hooks.on("createChatMessage",m=>{
  if(isGMCard(m)&&flag(m,"invite"))alertPlayer(m);
@@ -400,3 +481,10 @@ Hooks.on("createChatMessage",m=>{
 Hooks.on("renderChatMessageHTML",bindCard);
 Hooks.on("deleteChatMessage",m=>{closePrompt(m.id);hide(m.id)});
 Hooks.on("canvasTearDown",()=>{autoTargets=null;hide()});
+
+Hooks.on("getSceneControlButtons",controls=>{
+ if(!chief()||!controls.tokens?.tools)return;
+ controls.tokens.tools.zoneMJ={name:"zoneMJ",title:tr("Zone MJ · Résoudre une région","Zone MJ · Resolve a region"),
+  icon:"fa-solid fa-burst",button:true,order:Object.keys(controls.tokens.tools).length+10,
+  onChange:()=>run(()=>configureProfile(null,openCustomZone))};
+});

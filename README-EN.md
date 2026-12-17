@@ -24,3 +24,19 @@ Select the three-action variant on the PF2e card and place the 30-foot emanation
 Zone MJ clears the targets it added on the caster’s client once all included targets have been resolved or the GM closes the tracker. Partial application keeps targets selected.
 
 All saving throws and the shared damage or healing roll use the active GM’s dice settings. A player can request a saving throw from the prompt, and the GM enters any physical dice on the GM client.
+
+### Harm, three actions
+
+Place the 30-foot emanation from the PF2e card. One roll at the cast rank deals void damage to living targets with a basic Fortitude save, and heals willing undead. The GM includes willing undead in the tracker before applying the roll.
+
+### Breath weapons, impulses, hazards and other abilities
+
+On Foundry 14, place the area from the PF2e card or draw a region. Choose **Configure area** on the ability card or **Zone MJ · Resolve a region** in scene controls. Enter the save, DC and typed damage from the ability. Enter a cooldown such as `1d4` for a breath weapon. The tracker shows the round it becomes available again, using the GM’s dice mode. The ability’s saved configuration is reused on the same scene when a new PF2e region is placed from its card.
+
+Choose **Start of turn** or **End of turn** to arm a persistent region. A private tracker card opens the corresponding resolution for a combatant inside the region at that point. The GM confirms application. To disable it, select the region and choose **Stop persistent area**.
+
+Under **Conditions, buffs and debuffs**, assign a condition and a PF2e Effect item UUID per degree of success. Use the first row for an effect without a save. Keep the effect’s own duration or choose rounds, minutes, hours or encounter duration. Enter parameters from rules text when they are not available as structured PF2e data.
+
+### Alchemical bombs
+
+Choose **Resolve splash** on the native PF2e damage message. Check the primary target and splash radius, and exclude creatures protected by an ability. On a hit, the primary target uses the native damage roll and surrounding creatures take splash only. A miss applies splash only. Complete the application in the Zone MJ tracker when using this workflow.

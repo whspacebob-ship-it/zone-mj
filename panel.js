@@ -1,3 +1,4 @@
+import {effectsFor} from "./profiles.js";
 import {needsSave, esc, msg, boardData, same, labels, outcomes, flag, isGMCard, estimate, automatic} from "./util.js";
 import {tr} from "./i18n.js";
 
@@ -9,7 +10,9 @@ const available=r=>r.status==="open"&&!r.excluded&&same(r);
 function renderRow(b,r,dmg) {
  const token=same(r);
  const mult=automatic(b,r);
- const points=estimate(dmg,mult);
+ const points=estimate(dmg,mult,b,r);
+ const effect=effectsFor(b,r);
+ const hasEffect=effect?.condition||effect?.uuid;
  const locked=b.closed||!token||r.status!=="open";
  const disabled=locked||r.excluded;
  const save=needsSave(b,r);
@@ -28,7 +31,7 @@ function renderRow(b,r,dmg) {
   <div>${save?`<select data-act="degree" aria-label="${tr("Degré de réussite","Degree of success")}" ${disabled?"disabled":""}>${selector}</select>
   ${canRoll?button("roll",r.owner?tr("Lancer à sa place","Roll for player"):tr("Lancer","Roll"),false,"zm-link"):`<small>${esc(roll||" ")}</small>`}`:`<small>${tr("Sans sauvegarde","No save")}</small>`}</div>
   <div>${b.deals&&!b.mixed&&r.effect!=="healing"?`<select data-act="mult" aria-label="${tr("Part des dégâts","Damage multiplier")}" ${disabled?"disabled":""}>${choices}</select>`:"—"}</div>
-  <div>${state?`<strong>${state}</strong>`:points==null?"—":button("apply",points+(r.effect==="healing"?tr(" PV soignés"," HP healed"):tr(" dég."," dmg")),disabled,"zm-one")}</div>
+  <div>${state?`<strong>${state}</strong>`:points!=null?button("apply",points+(r.effect==="healing"?tr(" PV soignés"," HP healed"):tr(" dég."," dmg")),disabled,"zm-one"):!b.deals&&hasEffect?button("apply",tr("Effet","Effect"),disabled,"zm-one"):"—"}</div>
   ${r.error?`<small class="zm-warning">${esc(r.error)} ${tr("Vérifie les PV avant toute intervention manuelle.","Check HP before making manual changes.")}</small>`:""}
  </div>`;
 }
@@ -41,12 +44,13 @@ function draw(m){
  const count=rows.filter(r=>r.degree!=null).length;
  const remaining=rows.filter(r=>available(r)&&needsSave(b,r)&&r.degree==null);
  const npcs=remaining.filter(r=>same(r).actor.type==="npc").length;
- const toApply=rows.filter(r=>available(r)&&automatic(b,r)!=null).length;
+ const toApply=rows.filter(r=>available(r)&&(b.deals?automatic(b,r)!=null:(effectsFor(b,r)?.condition||effectsFor(b,r)?.uuid))).length;
  const allowDC=b.stat&&!b.closed&&b.rows.every(r=>r.degree==null&&r.status==="open");
  const content=el.querySelector(".zm-body");
  const scroll=content?.scrollTop??0;
- const hint=b.heal?tr("Les vivants admissibles reçoivent les soins sans jet. Les morts-vivants font un jet de Vigueur basique.","Eligible living targets are healed without a save. Undead attempt a basic Fortitude save."):b.mixed?tr("Sort mêlant soins et dégâts. Résous les effets sur la carte PF2e.","This spell heals and deals damage. Resolve its effects on the PF2e spell card."):!b.deals?tr("Ce sort ne comporte pas de dégâts. Résous ses effets selon le texte du sort.","This spell deals no damage. Follow its description to resolve its effects."):b.stat&&!b.basic||(!b.stat&&b.hasDefense)?tr("Choisis la part de dégâts de chaque cible selon le texte du sort.","Choose a damage multiplier for each target according to the spell description."):tr("Estimation avant immunités, faiblesses et résistances. Corrige les exceptions avant de valider.","Estimates exclude immunities, weaknesses and resistances. Adjust exceptions before confirming.");
- el.innerHTML=`<header><div><small>ZONE MJ   /   ${tr("RANG","RANK")} ${esc(b.rank)}${b.closed?tr("   /   CLÔTURÉ","   /   CLOSED"):""}</small>
+ const hint=b.recharge?tr("Recharge jusqu’au round ","Cooldown until round ")+b.recharge:
+ b.custom||b.rules?tr("Vérifie les cibles, sauvegardes et effets avant de valider.","Review targets, saves and effects before confirming."):b.harm?tr("Les vivants font une Vigueur basique. Coche les morts-vivants consentants pour leur appliquer les soins.","Living targets attempt a basic Fortitude save. Include willing undead to heal them."):b.heal?tr("Les vivants admissibles reçoivent les soins sans jet. Les morts-vivants font un jet de Vigueur basique.","Eligible living targets are healed without a save. Undead attempt a basic Fortitude save."):b.mixed?tr("Sort mêlant soins et dégâts. Résous les effets sur la carte PF2e.","This spell heals and deals damage. Resolve its effects on the PF2e spell card."):!b.deals?tr("Ce sort ne comporte pas de dégâts. Résous ses effets selon le texte du sort.","This spell deals no damage. Follow its description to resolve its effects."):b.stat&&!b.basic||(!b.stat&&b.hasDefense)?tr("Choisis la part de dégâts de chaque cible selon le texte du sort.","Choose a damage multiplier for each target according to the spell description."):tr("Estimation avant immunités, faiblesses et résistances. Corrige les exceptions avant de valider.","Estimates exclude immunities, weaknesses and resistances. Adjust exceptions before confirming.");
+ el.innerHTML=`<header><div><small>ZONE MJ   /   ${b.rank==null?tr("ZONE","AREA"):tr("RANG","RANK")+" "+esc(b.rank)}${b.closed?tr("   /   CLÔTURÉ","   /   CLOSED"):""}</small>
  <h2>${esc(b.name)}</h2></div><button type="button" data-act="hide" aria-label="${tr("Masquer le suivi","Hide tracker")}" title="${tr("Retrouve le suivi dans le chat","Reopen this tracker from chat")}">×</button></header>
  <section class="zm-summary"><div><small>${b.basic?tr("Sauvegarde basique","Basic save"):tr("Sauvegarde","Save")}</small><b>${labels[b.stat]??tr("Aucune","None")} ${b.stat?`· ${tr("DD","DC")} ${allowDC?`<input type="number" aria-label="${tr("DD","DC")}" min="1" max="99" data-act="dc" value="${esc(b.dc??"")}">`:esc(b.dc??"?")}`:""}</b></div>
  <div><small>${b.stat?tr("Résultats","Results"):tr("Cibles","Targets")}</small><b>${b.stat?count+" / ":""}${b.stat?rows.filter(r=>needsSave(b,r)).length:rows.length}</b></div>
@@ -58,7 +62,7 @@ function draw(m){
  <div class="zm-headings"><span>${tr("Cible","Target")}</span><span>${tr("Sauvegarde","Save")}</span><span>${tr("Part","Multiplier")}</span><span>${b.heal?tr("Effet","Effect"):tr("Dégâts","Damage")}</span></div>
  <div class="zm-body">${b.rows.map(r=>renderRow(b,r,dmg)).join("")||`<p>${tr("Aucune créature détectée. Sélectionne les pions à ajouter sur la carte.","No creatures detected. Select tokens on the map to add them.")}</p>`}</div>
  <footer>${b.error?`<p class="zm-warning">${esc(b.error)}</p>`:""}<p>${hint}</p>
- ${b.closed?"":`<div>${button("close",tr("Clôturer","Close"))}${b.deals&&!b.mixed?button("apply",tr("Appliquer aux cibles prêtes (","Apply to ready targets (")+toApply+")",!toApply||!dmg,"zm-major"):""}</div>`}</footer>`;
+ ${b.closed?"":`<div>${button("close",tr("Clôturer","Close"))}${(b.deals&&!b.mixed||b.custom||b.rules)?button("apply",tr("Appliquer aux cibles prêtes (","Apply to ready targets (")+toApply+")",!toApply||b.deals&&!dmg,"zm-major"):""}</div>`}</footer>`;
  el.querySelector(".zm-body").scrollTop=scroll;
 }
 export function hide(id) {

@@ -57,3 +57,19 @@ Choisis la variante à trois actions sur la carte PF2e et place l’émanation d
 Zone MJ désélectionne les cibles qu’il a ajoutées sur le client du lanceur quand toutes les cibles incluses ont été traitées ou que le MJ clôture le suivi. Une application partielle conserve les cibles.
 
 Les sauvegardes des PJ et PNJ ainsi que le jet commun suivent le mode de dés du MJ actif. En mode manuel, le dialogue de saisie s’ouvre chez le MJ.
+
+### Harm à trois actions
+
+Place l’émanation de 30 pieds depuis la carte PF2e. Un jet commun au rang du sort sert aux dégâts de néant contre les vivants, avec Vigueur basique, et aux soins des morts-vivants consentants. Le MJ coche ces derniers dans le suivi avant d’appliquer le jet.
+
+### Souffles, impulsions, pièges et autres capacités
+
+Sur Foundry 14, place la zone avec le bouton de gabarit PF2e quand la carte en propose un, ou dessine une région. Depuis la carte de la capacité, clique sur **Configurer la zone**. L’outil de scène **Zone MJ · Résoudre une région** permet aussi d’utiliser une région dessinée, par exemple pour un piège sans carte exploitable. Indique le DD, la sauvegarde et les dégâts selon la capacité. Pour un souffle, ajoute une recharge en rounds, telle que `1d4`. Elle utilise le mode de dés du MJ et le suivi indique le round où le souffle redevient disponible. Une configuration liée à une capacité est réutilisée sur cette scène quand un nouveau placement PF2e est associé à sa carte.
+
+Sélectionne **Début du tour** ou **Fin du tour** pour armer une région persistante. Le suivi s’ouvre depuis la carte privée générée pour le MJ quand un combattant est dans la zone au moment choisi. Le MJ valide toujours l’application. Pour l’arrêter, sélectionne la région et utilise **Arrêter la zone persistante**.
+
+Déplie **Conditions, bonus et malus** pour associer une condition et un effet PF2e à chacun des quatre degrés de réussite. Pour un effet sans sauvegarde, remplis la première ligne. Colle l’UUID d’un objet Effet PF2e pour appliquer ses règles nativement. Tu peux conserver sa durée ou choisir une durée en rounds, minutes, heures ou pour la rencontre. Les DD, formules et effets qui figurent uniquement dans le texte d’une capacité sont configurés par le MJ.
+
+### Bombes alchimiques
+
+Après le jet de dégâts natif PF2e, clique sur **Résoudre l’éclaboussure** depuis la carte de dégâts. Vérifie la cible et le rayon, puis exclus les créatures épargnées par une capacité. La cible principale conserve le jet direct de PF2e en cas de réussite, tandis que les cibles secondaires ne reçoivent que l’éclaboussure. En cas d’échec, seule l’éclaboussure s’applique. Termine l’application dans le suivi Zone MJ si tu utilises ce parcours.

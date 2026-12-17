@@ -1,4 +1,4 @@
-import {isAreaHeal} from "./heal.js";
+import {isAreaHeal,isAreaHarm} from "./heal.js";
 import {tr} from "./i18n.js";
 export const ID="zone-mj";
 export const labels={
@@ -42,10 +42,10 @@ export function saveData(spell){
  const dc=s?.withRollOptions?.({item:spell})?.dc?.value??s?.dc?.value;
  const damage=spell.damageKinds;
  const kinds=new Set(damage??Object.values(spell.system.damage??{}).flatMap(d=>Array.from(d.kinds??["damage"])));
- const heal=isAreaHeal(spell);
+ const harm=isAreaHarm(spell),heal=isAreaHeal(spell)||harm;
  const mixed=!heal&&kinds.has("damage")&&kinds.has("healing");
  const basic=defense?.basic===true;
- return {heal,stat:heal?"fortitude":Object.hasOwn(labels,stat)?stat:null,dc:Number.isFinite(dc)?dc:null,basic:heal||basic,
+ return {heal,harm,stat:heal?"fortitude":Object.hasOwn(labels,stat)?stat:null,dc:Number.isFinite(dc)?dc:null,basic:heal||basic,
    deals:heal||kinds.has("damage"),mixed};
 }
 export const needsSave=(b,r)=>!!b.stat&&(!b.heal||r.effect==="damage");
@@ -57,13 +57,14 @@ export function automatic(b,r){
  if(!b.stat)return b.hasDefense?null:1;
  return b.basic&&r.degree!=null?multipliers[r.degree]:null;
 }
-export function estimate(dmg,mult){
+export function estimate(dmg,mult,b,r){
  if(!dmg||mult==null)return null;
  if(mult===0)return 0;
- const r=dmg.rolls?.[0];
- if(!r)return null;
- try{if(mult!==1&&typeof r.alter==="function")return r.alter(mult,0).total}catch{}
- return Math.floor(r.total*mult);
+ if(b?.custom?.bomb&&(b.custom.missed||r?.id!==b.custom.primary))return Math.floor(flag(dmg,"splashTotal")*mult);
+ const roll=dmg.rolls?.[0];
+ if(!roll)return null;
+ try{if(mult!==1&&typeof roll.alter==="function")return roll.alter(mult,0).total}catch{}
+ return Math.floor(roll.total*mult);
 }
 export function card(title,desc,action,label){
  return `<section class="zm-card"><b>${esc(title)}</b><span>${esc(desc)}</span><button type="button" data-zm="${action}">${esc(label)}</button></section>`;

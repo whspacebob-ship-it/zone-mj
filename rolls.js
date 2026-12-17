@@ -59,12 +59,12 @@ export async function answer(m){
 }
 export async function rollSave(b,t){
  requireGM();
- const spell=msg(b.cast)?.item;
- if(!spell||spell.type!=="spell"||!t?.actor?.isOwner)throw Error(tr("Sort ou permissions indisponibles.","The spell is unavailable or you lack permission."));
+ const spell=b.custom?.itemUuid ? await fromUuid(b.custom.itemUuid) : msg(b.cast)?.item;
+ if((!b.custom&&spell?.type!=="spell")||!t?.actor?.isOwner)throw Error(tr("Sort ou permissions indisponibles.","The spell is unavailable or you lack permission."));
  const stat=t.actor.saves?.[b.stat]??t.actor.getStatistic(b.stat);
  if(!stat||!Number.isFinite(b.dc)||!labels[b.stat])throw Error(tr("Vérifie le DD et le type de sauvegarde.","Check the DC and saving throw type."));
  const roller=stat.check?.roll?stat.check:stat;
- const params={token:t,item:spell,origin:spell.actor,dc:{value:b.dc},extraRollOptions:["zone-mj:save:"+b.boardId+":"+t.id],skipDialog:!setting("worldDialogs")};
+ const params={token:t,item:spell,origin:spell?.actor,dc:{value:b.dc},extraRollOptions:["zone-mj:save:"+b.boardId+":"+t.id],skipDialog:!setting("worldDialogs")};
  const modern=Number(game.release?.generation)>=14;
  const modeKey=modern?"messageMode":"rollMode";
  const blindMode=modern?"blind":"blindroll";

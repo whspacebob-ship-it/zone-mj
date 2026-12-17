@@ -77,3 +77,14 @@
  #zm-board{max-height:96vh;top:2vh}
 }
 #zm-board header>div{user-select:none}
+
+.zm-profile-fields {
+ display: grid;
+ gap: .5rem;
+ max-height: min(66vh, 42rem);
+ overflow: auto;
+ padding: .25rem;
+}
+.zm-profile-fields label { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
+.zm-profile-fields fieldset { display: grid; gap: .35rem; margin-block: .5rem; }
+.zm-profile-fields input:not([type="checkbox"]), .zm-profile-fields select { width: min(100%, 17rem); }

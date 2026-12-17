@@ -1,8 +1,9 @@
-import {healEffect, isAreaHeal} from "./heal.js";
+import {typedDamage} from "./profiles.js";
+import {healEffect, isAreaHeal, harmEffect, isAreaHarm} from "./heal.js";
 import { tr } from "./i18n.js";
 // PF2e 7 / 8. Keep the system's typed DamageRoll all the way to applyDamage.
 // A numeric total would bypass immunities, weaknesses and resistances.
-import { ID, esc, msgs, requireGM } from "./util.js";
+import { ID, esc, msgs, requireGM, idsGM } from "./util.js";
 const pending = new Map();
 
 function castSpell(spell, message, source) {
@@ -20,7 +21,7 @@ function castSpell(spell, message, source) {
   if (!item || !Number.isInteger(rank) || rank < 1 || rank > 10 || item.rank !== rank) {
     throw new Error(tr("Le rang du sort n’a pas pu être confirmé.", "The spell rank could not be verified."));
   }
-  if (item.isAttack || !item.damageKinds?.has("damage") || (item.damageKinds.has("healing") && !isAreaHeal(item))) {
+  if (item.isAttack || !item.damageKinds?.has("damage") || (item.damageKinds.has("healing") && !isAreaHeal(item) && !isAreaHarm(item))) {
     throw new Error(tr("Attaque, soin ou effet mixte. Résolvez ce sort depuis sa carte PF2e.", "Use the PF2e spell card to resolve attacks, healing, or mixed effects."));
   }
   if (Object.values(item.system.damage).some(d => ["splash", "persistent"].includes(d.category) || d.type === "bleed")) {
@@ -44,8 +45,29 @@ function readRoll(message) {
     throw new Error(tr("Le jet de zone du MJ est absent ou ambigu.", "The GM’s area damage roll is missing or ambiguous."));
   }
   const roll = message.rolls[0];
-  validateRoll(roll, isAreaHeal(message.item) && message.flags[ID].heal === true);
+  validateRoll(roll, (isAreaHeal(message.item) || isAreaHarm(message.item)) && message.flags[ID].heal === true);
   return roll;
+}
+
+async function createCustomDamage(b){
+  const profile=b.custom;
+  const original=profile.bomb ? game.messages.get(profile.bomb) : null;
+  const roll=original ? original.rolls[0] : await typedDamage(profile.formula);
+  if(!original)validateRoll(roll);
+  else if(!Number.isFinite(roll?.total)||!roll.instances?.length)throw Error(tr("Jet de bombe introuvable.","Bomb damage roll not found."));
+  const splash=original ? await bombSplash(original,profile) : null;
+  const Chat=CONFIG.ChatMessage.documentClass;
+  const data=await roll.toMessage({
+   speaker:{alias:"Zone MJ"},flavor:`<strong>${esc(b.name)}</strong>`,
+   flags:{[ID]:{damageFor:b.cast,custom:true,splashTotal:splash?.total},
+    pf2e:{suppressDamageButtons:true,context:{type:"damage-roll",sourceType:original?"attack":"save",
+     options:[],domains:[],traits:[],notes:[]}}}
+  },{create:false});
+  data.whisper=idsGM();
+  data.blind=false;
+  if(game.modules?.get("xdy-pf2e-workbench")?.active)data.flags["xdy-pf2e-workbench"]={noAutoDamageRoll:true};
+  if(game.modules?.get("pf2e-toolbelt")?.active)data.flags["pf2e-toolbelt"]={targetHelper:{targets:[]}};
+  return Chat.create(data);
 }
 
 async function createDamageMessage({ spell, message, source }) {
@@ -57,7 +79,7 @@ async function createDamageMessage({ spell, message, source }) {
   }
   // Let Foundry choose physical or virtual dice on the GM's client.
   const roll = await template.damage.roll.evaluate({ allowInteractive: true });
-  const heal = isAreaHeal(item);
+  const heal = isAreaHeal(item) || isAreaHarm(item);
   validateRoll(roll, heal);
 
   const Chat = CONFIG.ChatMessage.documentClass;
@@ -102,23 +124,53 @@ async function createDamageMessage({ spell, message, source }) {
 
 export async function rollDamage(args) {
   requireGM();
-  const id = args.message?.id;
+  const id = args.custom?.cast ?? args.message?.id;
   if (!id) throw new Error(tr("Le message du sort est introuvable.", "The spell message could not be found."));
   const existing = msgs().find(m => m.flags?.[ID]?.damageFor === id && m.author?.isGM);
   if (existing) {
-    readRoll(existing);
+    if(!args.custom)readRoll(existing);
     return existing;
   }
   if (!pending.has(id)) {
-    pending.set(id, createDamageMessage(args).finally(() => pending.delete(id)));
+    pending.set(id, (args.custom?createCustomDamage(args.custom):createDamageMessage(args)).finally(() => pending.delete(id)));
   }
   return pending.get(id);
 }
 
-export async function applyDamage({ damageMessage, target, multiplier, effect }) {
+async function bombSplash(original,profile){
+  const native=profile.nativeSplash&&original?.rolls?.find(r=>r.options?.splashOnly);
+  if(native)return native;
+  const roll=await typedDamage(profile.splash);
+  roll.options.splashOnly=true;
+  return roll;
+}
+
+async function applyCustomDamage(damageMessage,target,multiplier,board){
+  const profile=board.custom;
+  if(!damageMessage.author?.isGM||damageMessage.flags?.[ID]?.damageFor!==board.cast||!target.actor?.hitPoints)
+   throw Error(tr("Jet de zone ou cible introuvable.","Area roll or target not found."));
+  const original=profile.bomb?game.messages.get(profile.bomb):null;
+  const item=profile.itemUuid ? await fromUuid(profile.itemUuid) : null;
+  const context=original?.flags?.pf2e?.context;
+  const origin=original?.actor??item?.actor;
+  if(origin?.synthetics?.ephemeralEffects?.["damage-received"]?.target?.length)
+   throw Error(tr("Effet temporaire contextuel. Résolvez ce jet dans PF2e.","Contextual ephemeral effect. Resolve this roll in PF2e."));
+  const splash=profile.bomb&&(target.id!==profile.primary||profile.missed);
+  const roll=splash?await bombSplash(original,profile):damageMessage.rolls[0];
+  const options=(context?.options??[]).filter(o=>typeof o==="string");
+  const originOptions=options.filter(o=>o.startsWith("self:")).map(o=>"origin:"+o.slice(5));
+  const actor=target.actor.getContextualClone(originOptions);
+  const rollOptions=new Set([...options.filter(o=>! /^(?:self|target)(?::|$)/.test(o)),...originOptions,...actor.getSelfRollOptions()]);
+  if(origin&&actor.alliance)rollOptions.add("origin:"+(actor.alliance===origin.alliance?"ally":"enemy"));
+  const damage=multiplier===1?roll:roll.alter(multiplier,0);
+  return actor.applyDamage({damage,token:target,item,rollOptions,skipIWR:false,shieldBlockRequest:false,outcome:context?.outcome??null});
+}
+
+export async function applyDamage({ damageMessage, target, multiplier, effect, board }) {
   requireGM();
   if (![0, 0.5, 1, 2].includes(multiplier)) throw new Error(tr("Multiplicateur de dégâts invalide.", "Invalid damage multiplier."));
   if (multiplier === 0) return;
+  if(board?.custom)return applyCustomDamage(damageMessage,target,multiplier,board);
   const roll = readRoll(damageMessage);
   const actor = target?.actor;
   const origin = damageMessage.speakerActor ?? damageMessage.actor;
@@ -127,7 +179,7 @@ export async function applyDamage({ damageMessage, target, multiplier, effect })
     throw new Error(tr("Cible, lanceur ou sort indisponible. Vérifiez la scène.", "The target, caster, or spell is unavailable. Check the scene."));
   }
   const heal = damageMessage.flags[ID].heal === true;
-  if (heal && (!isAreaHeal(item) || !effect || healEffect(actor) !== effect)) {
+  if (heal && (!(isAreaHeal(item) || isAreaHarm(item)) || !effect || (isAreaHarm(item) ? harmEffect(actor) : healEffect(actor)) !== effect)) {
     throw new Error(tr("La cible a changé. Vérifiez son état dans PF2e.", "The target changed. Check its current state in PF2e."));
   }
   if (heal && effect === "healing") {
