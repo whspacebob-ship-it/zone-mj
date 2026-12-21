@@ -1,4 +1,4 @@
-# Zone MJ 1.4.0 · Sorts de zone PF2e
+# Zone MJ 1.4.1 · Sorts de zone PF2e
 
 [English guide](README-EN.md)
 

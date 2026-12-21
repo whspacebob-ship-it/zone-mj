@@ -1,5 +1,5 @@
 import {ready,canBlock,handledOutside,healthSnapshot,captureCorrection,undoOne,isReceipt,reactionLabel} from "./resolution.js";
-import {configureProfile,applyEffects,installPersistentZones,isBombDamage,configureBomb,effectsFor} from "./profiles.js";
+import {configureProfile,applyEffects,installPersistentZones,isBombDamage,configureBomb,effectsFor,isFlurryCard} from "./profiles.js";
 import {healEffect,harmEffect} from "./heal.js";
 import {tr} from "./i18n.js";
 import {ID, needsSave, run, warn, msg, msgs, gm, chief, idsGM, requireGM, flag, setting, card, isGMCard, validBoard, boardData, rowOf, same, saveData, recipient, automatic, estimate, esc} from "./util.js";
@@ -530,7 +530,7 @@ function bindCard(m,root) {
   content=inviteContent(m);
   if(!inv.done&&inv.user===game.user.id)handler=()=>answer(m);
  }else {
-  if(!chief()||m.flags?.pf2e?.origin?.traits?.includes("aura")||
+  if(!chief()||isFlurryCard(m)||m.flags?.pf2e?.origin?.traits?.includes("aura")||
      !m.item||m.item.system?.traits?.value?.includes("aura"))return;
   const bomb=isBombDamage(m);
   const ability=["action","feat"].includes(m.item.type)||m.item.actor?.type==="hazard"||

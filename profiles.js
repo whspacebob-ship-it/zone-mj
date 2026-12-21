@@ -8,6 +8,24 @@ const regions=()=>Array.from(canvas.scene?.regions?.values()??[]).filter(r=>!r.f
 const profileOf=(scene,item)=>scene.getFlag(ID,"abilities")?.find(profile=>profile.itemUuid===item?.uuid);
 const eligibleAbility=item=>item&&(["action","feat"].includes(item.type)||item.actor?.type==="hazard")&&
  !item.system?.traits?.value?.includes("aura");
+const flurrySources=new Set(["NLHHHiAcdnZ5ohc2","nbfNETdpee8CVM17","bBORql3kKsSyXllk"]);
+const flurrySlugs=new Set(["flurry-of-blows","monks-flurry","monk-s-flurry"]);
+const flurryOptions=["qol-mj:flurry","action:flurry-of-blows","origin:action:slug:flurry-of-blows"];
+
+// PF2e can associate the native ability or a Strike with a Flurry card.
+// The combined damage card can have only QOL MJ flags and PF2e context.
+export function isFlurryCard(message){
+ const {pf2e,["qol-mj"]:qol}=message?.flags??{};
+ if(qol?.flurryRoll||qol?.flurryStarted===true)return true;
+ for(const options of [pf2e?.context?.options,pf2e?.origin?.rollOptions]){
+  if(flurryOptions.some(option=>options?.includes?.(option)||options?.has?.(option)))return true;
+ }
+ const item=message?.item;
+ if(flurrySlugs.has(item?.slug??item?.system?.slug))return true;
+ if(["action","feat"].includes(item?.type)&&/^(flurry of blows|déluge de coups|rafale de coups)$/i.test(item.name??""))return true;
+ return [pf2e?.origin?.uuid,item?.sourceId,item?._stats?.compendiumSource,item?.flags?.core?.sourceId]
+  .some(uuid=>typeof uuid==="string"&&flurrySources.has(uuid.split(".").at(-1)));
+}
 const triggerOptions=()=>[["",tr("Une fois","Once")],["start",tr("Début du tour","Start of turn")],["end",tr("Fin du tour","End of turn")]];
 const durationOptions=()=>[["native",tr("Durée de l’effet","Effect’s own duration")],["rounds",tr("Rounds","Rounds")],["minutes",tr("Minutes","Minutes")],["hours",tr("Heures","Hours")],["encounter",tr("Rencontre","Encounter")]];
 
@@ -41,6 +59,7 @@ function effectInputs(i,label,stored){
 
 export async function configureProfile(message,openZone){
  requireGM();
+ if(isFlurryCard(message))return;
  if(!canvas.ready||!canvas.scene)throw Error(tr("Ouvre la scène.","Open the scene."));
  const available=regions();
  if(!available.length)throw Error(tr("Place une zone PF2e ou dessine une région sur la scène.","Place a PF2e area or draw a region on the scene."));
@@ -140,7 +159,7 @@ export function installPersistentZones(openZone){
      region.flags?.pf2e?.origin?.traits?.includes("aura"))return;
   const original=msg(region.flags?.pf2e?.messageId);
   const item=original?.item;
-  if(!original||!eligibleAbility(item))return;
+  if(!original||isFlurryCard(original)||!eligibleAbility(item))return;
   const profile=profileOf(region.parent,item);
   if(!profile)return;
   run(async()=>openZone({...profile,sourceId:original.speaker?.token??profile.sourceId},

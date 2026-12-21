@@ -1,4 +1,4 @@
-# Zone MJ 1.4.0 · PF2e area spells
+# Zone MJ 1.4.1 · PF2e area spells
 
 ## Installation and GM settings
 
